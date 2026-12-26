@@ -362,7 +362,7 @@ export function renderHomeView(container, ctx) {
   });
   container.querySelector('#qa-photo-ai-inline')?.addEventListener('click', (e) => {
     e.stopPropagation();
-    ctx.navigate('nutrition', { initialTab: 'ai_photo', autoOpenPhoto: true });
+    ctx.navigate('nutrition', { initialTab: 'ai_photo' });
   });
   container.querySelector('#qa-calendar')?.addEventListener('click', () => ctx.navigate('calendar'));
   container.querySelector('#qa-health')?.addEventListener('click', () => ctx.navigate('health'));

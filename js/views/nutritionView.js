@@ -283,8 +283,17 @@ export function renderNutritionView(container, ctx) {
           <div class="grid-2">
             <div class="stack-sm">
               <div class="field">
-                <label for="ai-photo-input">Mahlzeit abfotografieren oder Bild wählen</label>
-                <input type="file" id="ai-photo-input" accept="image/*" capture="environment" class="input" />
+                <label>Mahlzeit fotografieren oder aus Galerie wählen</label>
+                <div class="row-wrap" style="gap:8px;">
+                  <label class="btn btn-secondary btn-sm" style="cursor:pointer; flex:1;">
+                    <i data-lucide="camera"></i> Kamera
+                    <input type="file" id="ai-photo-camera" accept="image/*" capture="environment" class="hidden" />
+                  </label>
+                  <label class="btn btn-secondary btn-sm" style="cursor:pointer; flex:1;">
+                    <i data-lucide="image"></i> Aus Galerie
+                    <input type="file" id="ai-photo-gallery" accept="image/*" class="hidden" />
+                  </label>
+                </div>
               </div>
               <div class="field">
                 <label for="ai-photo-hint">Optionaler Hinweis (macht die Schätzung noch genauer)</label>
@@ -786,12 +795,8 @@ function bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoS
     }
   });
 
-  // AI Photo
-  const photoInput = container.querySelector('#ai-photo-input');
-  if (shouldAutoOpenPhoto && photoInput) {
-    try { photoInput.click(); } catch {}
-  }
-  photoInput?.addEventListener('change', async (e) => {
+  // AI Photo (Kamera + Galerie)
+  const handlePhotoFile = async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {
@@ -803,7 +808,9 @@ function bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoS
     } catch (err) {
       ctx.toast(err.message, 'error');
     }
-  });
+  };
+  container.querySelector('#ai-photo-camera')?.addEventListener('change', handlePhotoFile);
+  container.querySelector('#ai-photo-gallery')?.addEventListener('change', handlePhotoFile);
   container.querySelector('#btn-run-ai-photo')?.addEventListener('click', async () => {
     if (!uiState.photoBase64) return;
     const hint = container.querySelector('#ai-photo-hint')?.value?.trim() || '';
