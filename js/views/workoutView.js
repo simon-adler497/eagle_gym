@@ -116,6 +116,28 @@ export function formatStopwatch(startIso) {
 }
 
 export function renderWorkoutView(container, ctx) {
+  if (ctx.initialTab) {
+    wkUi.tab = ctx.initialTab;
+  }
+  if (ctx.startTemplateId) {
+    const tpl = (store.state.workoutTemplates || []).find((t) => t.id === ctx.startTemplateId);
+    if (tpl && !store.state.activeWorkout) {
+      const initialized = tpl.exercises.map((ex) => {
+        const last = getLastExercisePerformance(store.state.workouts, ex.name);
+        const numSets = ex.defaultSets || 3;
+        return {
+          name: ex.name,
+          sets: Array.from({ length: numSets }, (_, i) => ({
+            weightKg: last?.sets?.[i]?.weightKg ?? last?.bestSet?.weightKg ?? '',
+            reps: last?.sets?.[i]?.reps ?? last?.bestSet?.reps ?? '',
+            done: false
+          }))
+        };
+      });
+      store.setActiveWorkout({ title: tpl.name, startedAt: new Date().toISOString(), exercises: initialized });
+      wkUi.tab = 'live';
+    }
+  }
   const { state } = store;
   const active = state.activeWorkout;
   const weightStats = computeWeightStats(state.healthLogs);
@@ -158,6 +180,9 @@ export function renderWorkoutView(container, ctx) {
         </button>
         <button class="tab-btn ${wkUi.tab === 'history' ? 'active' : ''}" data-wk-tab="history">
           <i data-lucide="history"></i> Verlauf & Hevy
+        </button>
+        <button class="tab-btn" data-nav="calendar">
+          <i data-lucide="calendar-days"></i> Kalender
         </button>
       </div>
     </div>

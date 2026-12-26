@@ -4,6 +4,7 @@ import { store } from './store.js';
 import { renderHomeView } from './views/homeView.js';
 import { cleanupNutritionView, renderNutritionView } from './views/nutritionView.js';
 import { formatStopwatch, renderWorkoutView } from './views/workoutView.js';
+import { renderCalendarView } from './views/calendarView.js';
 import { renderHealthView } from './views/healthView.js';
 import { destroyProgressCharts, renderProgressView } from './views/progressView.js';
 import { renderSettingsView } from './views/settingsView.js';
@@ -146,6 +147,9 @@ function render() {
   switch (currentView) {
     case 'workout':
       renderWorkoutView(container, viewCtx);
+      break;
+    case 'calendar':
+      renderCalendarView(container, viewCtx);
       break;
     case 'nutrition':
       renderNutritionView(container, viewCtx);

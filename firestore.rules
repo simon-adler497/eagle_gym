@@ -172,6 +172,31 @@ rules_version = '2';
 //      - model: string (0..80 chars)
 //      - context: string (0..500 chars)
 //      - createdAt: timestamp | string | number (immutable)
+//
+// 8. /users/{userId}/calendarEvents/{eventId}
+//    Shape A — Weekly recurring schedule (eventId == 'weekly_plan'):
+//      Required fields:
+//        - kind: string ('weekly_plan')
+//        - days: map (max 10 keys — weekday keys '1'..'7')
+//      Optional fields:
+//        - workoutsPerWeek: number (1..7)
+//        - updatedAt: timestamp | string | number
+//    Shape B — Date-specific entries / overrides / checkoffs (eventId != 'weekly_plan'):
+//      Required fields:
+//        - kind: string ('manual' | 'override' | 'checkoff')
+//        - date: string (YYYY-MM-DD)
+//      Optional fields:
+//        - id: string (must equal eventId if present, <= 128 chars)
+//        - sourceDate: string (YYYY-MM-DD)
+//        - slotId: string (0..128 chars)
+//        - title: string (0..200 chars)
+//        - type: string ('strength' | 'cardio')
+//        - templateId: string (0..128 chars)
+//        - time: string (0..16 chars)
+//        - done: bool
+//        - skipped: bool
+//        - notes: string (0..500 chars)
+//        - updatedAt: timestamp | string | number
 // ===============================================================
 
 service cloud.firestore {
@@ -506,6 +531,42 @@ service cloud.firestore {
         && isOptionalTimestampValue(data, 'createdAt');
     }
 
+    function isValidCalendarWeeklyPlan(data) {
+      return hasRequiredFields(['kind', 'days'])
+        && hasOnlyAllowedFields(['kind', 'workoutsPerWeek', 'days', 'updatedAt'])
+        && data.kind == 'weekly_plan'
+        && isOptionalNumber(data, 'workoutsPerWeek', 1, 7)
+        && data.days is map && data.days.size() <= 10
+        && isOptionalTimestampValue(data, 'updatedAt');
+    }
+
+    function isValidCalendarEntry(data, eventId) {
+      return hasRequiredFields(['kind', 'date'])
+        && hasOnlyAllowedFields([
+          'id', 'kind', 'date', 'sourceDate', 'slotId', 'title',
+          'type', 'templateId', 'time', 'done', 'skipped', 'notes', 'updatedAt'
+        ])
+        && isValidOptionalIdMatch(data, eventId)
+        && data.kind in ['manual', 'override', 'checkoff']
+        && isValidDateYMD(data.date)
+        && (!('sourceDate' in data) || data.sourceDate == null || isValidDateYMD(data.sourceDate))
+        && isOptionalString(data, 'slotId', 0, 128)
+        && isOptionalString(data, 'title', 0, 200)
+        && (!('type' in data) || data.type == null || data.type in ['strength', 'cardio'])
+        && isOptionalString(data, 'templateId', 0, 128)
+        && isOptionalString(data, 'time', 0, 16)
+        && isOptionalBool(data, 'done')
+        && isOptionalBool(data, 'skipped')
+        && isOptionalString(data, 'notes', 0, 500)
+        && isOptionalTimestampValue(data, 'updatedAt');
+    }
+
+    function isValidCalendarEvent(data, eventId) {
+      return eventId == 'weekly_plan'
+        ? isValidCalendarWeeklyPlan(data)
+        : isValidCalendarEntry(data, eventId);
+    }
+
     // ===============================================================
     // User-Scoped Collections
     // ===============================================================
@@ -579,6 +640,15 @@ service cloud.firestore {
         allow update: if isOwner(userId)
           && createdAtImmutable()
           && isValidCoachMessage(request.resource.data, msgId);
+        allow delete: if isOwner(userId);
+      }
+
+      match /calendarEvents/{eventId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidCalendarEvent(request.resource.data, eventId);
+        allow update: if isOwner(userId)
+          && isValidCalendarEvent(request.resource.data, eventId);
         allow delete: if isOwner(userId);
       }
     }

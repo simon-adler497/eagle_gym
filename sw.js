@@ -1,4 +1,4 @@
-const CACHE_NAME = 'eagle-gym-v5';
+const CACHE_NAME = 'eagle-gym-v6';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -15,6 +15,7 @@ const CORE_ASSETS = [
   './js/views/homeView.js',
   './js/views/nutritionView.js',
   './js/views/workoutView.js',
+  './js/views/calendarView.js',
   './js/views/healthView.js',
   './js/views/progressView.js',
   './js/views/settingsView.js',

@@ -46,6 +46,16 @@ class EagleStore {
         Array.isArray(saved?.workoutTemplates) && saved.workoutTemplates.length > 0
           ? saved.workoutTemplates
           : structuredClone(DEFAULT_WORKOUT_TEMPLATES),
+      calendarPlan: saved?.calendarPlan || {
+        workoutsPerWeek: 4,
+        days: {
+          '1': [{ id: 's_mo', title: 'Push (Brust, Schulter, Trizeps)', type: 'strength', templateId: 'tpl-push', time: '18:00' }],
+          '3': [{ id: 's_mi', title: 'Pull (Rücken, Bizeps)', type: 'strength', templateId: 'tpl-pull', time: '18:00' }],
+          '5': [{ id: 's_fr', title: 'Beine & Core', type: 'strength', templateId: 'tpl-legs', time: '18:00' }],
+          '6': [{ id: 's_sa', title: 'Joggen Zone 2', type: 'cardio', templateId: '', time: '10:00' }]
+        }
+      },
+      calendarEntries: Array.isArray(saved?.calendarEntries) ? saved.calendarEntries : [],
       healthLogs: saved?.healthLogs && typeof saved.healthLogs === 'object' ? saved.healthLogs : {},
       coachMessages: Array.isArray(saved?.coachMessages) ? saved.coachMessages : [],
       activeWorkout: loadJson(STORAGE_KEYS.ACTIVE_WORKOUT, null),
@@ -86,6 +96,8 @@ class EagleStore {
       customFoods: this.state.customFoods,
       workouts: this.state.workouts,
       workoutTemplates: this.state.workoutTemplates,
+      calendarPlan: this.state.calendarPlan,
+      calendarEntries: this.state.calendarEntries,
       healthLogs: this.state.healthLogs,
       coachMessages: this.state.coachMessages.slice(-40)
     });
@@ -330,6 +342,16 @@ class EagleStore {
     bindCollection('workoutTemplates', (items) => {
       if (items.length > 0) this.state.workoutTemplates = items;
     });
+    bindCollection('calendarEvents', (items) => {
+      const planDoc = items.find((i) => i.id === 'weekly_plan' || i.kind === 'weekly_plan');
+      if (planDoc && planDoc.days) {
+        this.state.calendarPlan = {
+          workoutsPerWeek: planDoc.workoutsPerWeek || 4,
+          days: planDoc.days
+        };
+      }
+      this.state.calendarEntries = items.filter((i) => i.id !== 'weekly_plan' && i.kind !== 'weekly_plan');
+    });
     bindCollection('healthLogs', (items) => {
       const map = {};
       for (const item of items) {
@@ -358,6 +380,12 @@ class EagleStore {
     }
     for (const w of this.state.workouts) ops.push(fsMod.setDoc(fsMod.doc(db, 'users', uid, 'workouts', w.id), w, { merge: true }));
     for (const t of this.state.workoutTemplates) ops.push(fsMod.setDoc(fsMod.doc(db, 'users', uid, 'workoutTemplates', t.id), t, { merge: true }));
+    if (this.state.calendarPlan) {
+      ops.push(fsMod.setDoc(fsMod.doc(db, 'users', uid, 'calendarEvents', 'weekly_plan'), { kind: 'weekly_plan', ...this.state.calendarPlan, updatedAt: new Date().toISOString() }, { merge: true }));
+    }
+    for (const ce of this.state.calendarEntries || []) {
+      ops.push(fsMod.setDoc(fsMod.doc(db, 'users', uid, 'calendarEvents', ce.id), ce, { merge: true }));
+    }
     for (const [dateStr, h] of Object.entries(this.state.healthLogs)) {
       ops.push(fsMod.setDoc(fsMod.doc(db, 'users', uid, 'healthLogs', dateStr), this._sanitizeHealthForCloud({ ...h, date: dateStr }), { merge: true }));
     }
@@ -510,6 +538,60 @@ class EagleStore {
       const { db, fsMod } = this._fb;
       const uid = this.state.firebase.user.uid;
       this._cloudWrite(() => fsMod.deleteDoc(fsMod.doc(db, 'users', uid, 'workoutTemplates', id)));
+    }
+  }
+
+  // Calendar Plan & Entries
+  saveCalendarPlan(plan) {
+    const clean = {
+      workoutsPerWeek: Number(plan.workoutsPerWeek) || 4,
+      days: plan.days || {}
+    };
+    this.state.calendarPlan = clean;
+    this.notify();
+    if (this._isCloudReady()) {
+      const { db, fsMod } = this._fb;
+      const uid = this.state.firebase.user.uid;
+      this._cloudWrite(() =>
+        fsMod.setDoc(fsMod.doc(db, 'users', uid, 'calendarEvents', 'weekly_plan'), { kind: 'weekly_plan', ...clean, updatedAt: new Date().toISOString() }, { merge: true })
+      );
+    }
+  }
+
+  upsertCalendarEntry(entry) {
+    const item = {
+      id: entry.id || generateId('cal'),
+      kind: entry.kind || 'manual',
+      date: entry.date,
+      sourceDate: entry.sourceDate || undefined,
+      slotId: entry.slotId || undefined,
+      title: entry.title || '',
+      type: entry.type || 'strength',
+      templateId: entry.templateId || '',
+      time: entry.time || '18:00',
+      done: Boolean(entry.done),
+      skipped: Boolean(entry.skipped),
+      updatedAt: new Date().toISOString()
+    };
+    // Undefined-Felder entfernen (Firestore erlaubt kein undefined)
+    Object.keys(item).forEach((k) => { if (item[k] === undefined) delete item[k]; });
+    this.state.calendarEntries = [...this.state.calendarEntries.filter((e) => e.id !== item.id), item];
+    this.notify();
+    if (this._isCloudReady()) {
+      const { db, fsMod } = this._fb;
+      const uid = this.state.firebase.user.uid;
+      this._cloudWrite(() => fsMod.setDoc(fsMod.doc(db, 'users', uid, 'calendarEvents', item.id), item, { merge: true }));
+    }
+    return item;
+  }
+
+  deleteCalendarEntry(id) {
+    this.state.calendarEntries = this.state.calendarEntries.filter((e) => e.id !== id);
+    this.notify();
+    if (this._isCloudReady()) {
+      const { db, fsMod } = this._fb;
+      const uid = this.state.firebase.user.uid;
+      this._cloudWrite(() => fsMod.deleteDoc(fsMod.doc(db, 'users', uid, 'calendarEvents', id)));
     }
   }
 

@@ -1,6 +1,7 @@
 // Eagle Gym — Smart-Startscreen (3 Quick-Action Hero Cards + Freiwillige Rhythmus-Hinweise + Heutiger Stand)
 
 import { store } from '../store.js';
+import { getCalendarItemsForDate } from './calendarView.js';
 import {
   aggregateNutritionForDate,
   computeWeightStats,
@@ -20,6 +21,7 @@ export function renderHomeView(container, ctx) {
   const todayHealth = state.healthLogs[todayStr] || {};
   const weightStats = computeWeightStats(state.healthLogs);
   const todayWorkouts = state.workouts.filter((w) => w.date === todayStr);
+  const todayPlanned = getCalendarItemsForDate(state, todayStr);
   const hints = getSmartRhythmHints(state.healthLogs, state.workouts, todayStr);
 
   const hour = new Date().getHours();
@@ -77,28 +79,33 @@ export function renderHomeView(container, ctx) {
         <div class="hero-action-cta">Los geht's <i data-lucide="arrow-right" style="width:15px;height:15px"></i></div>
       </button>
 
-      <button class="hero-action-card tone-emerald" id="qa-nutrition">
+      <div class="hero-action-card tone-emerald" id="qa-nutrition" role="button" tabindex="0">
         <div class="row-between">
-          <div class="hero-icon-box"><i data-lucide="utensils"></i></div>
+          <div class="hero-icon-box"><i data-lucide="scan-barcode"></i></div>
           <span class="badge badge-emerald mono">${Math.round(totals.calories)} kcal</span>
         </div>
         <div>
-          <div class="hero-action-title">Essen tracken</div>
+          <div class="hero-action-title">Essen & Barcode</div>
           <div class="hero-action-desc">Strichcode scannen, Gramm/Portionen wählen oder per Freitext & Foto von der KI schätzen lassen.</div>
         </div>
-        <div class="hero-action-cta">Mahlzeit eintragen <i data-lucide="arrow-right" style="width:15px;height:15px"></i></div>
-      </button>
+        <div class="row-between" style="gap:6px;">
+          <span class="hero-action-cta">Tracken <i data-lucide="arrow-right" style="width:15px;height:15px"></i></span>
+          <button type="button" class="btn btn-secondary btn-xs" id="qa-barcode-inline" title="Direkt Barcode scannen" style="padding:4px 8px;">
+            <i data-lucide="camera" style="width:13px;height:13px;"></i> Scan
+          </button>
+        </div>
+      </div>
 
-      <!-- Mobile-Only 1-Tap Barcode Schnellzugriff (ergänzt das 2x2 Handy-Grid) -->
-      <button class="hero-action-card tone-emerald mobile-only" id="qa-barcode-quick">
+      <button class="hero-action-card tone-violet" id="qa-calendar">
         <div class="row-between">
-          <div class="hero-icon-box"><i data-lucide="scan-barcode"></i></div>
-          <span class="badge badge-emerald">1-Tap</span>
+          <div class="hero-icon-box"><i data-lucide="calendar-days"></i></div>
+          <span class="badge badge-muted">${todayPlanned.length ? (todayPlanned.every((i) => i.done) ? 'Erledigt ✓' : todayPlanned.length + ' heute') : 'Wochenplan'}</span>
         </div>
         <div>
-          <div class="hero-action-title">Barcode scannen</div>
+          <div class="hero-action-title">Kalender</div>
+          <div class="hero-action-desc">${todayPlanned.length ? `Heute geplant: ${escapeHtml(todayPlanned[0].title)}` : 'Wöchentliche Workouts planen, verschieben & abhaken.'}</div>
         </div>
-        <div class="hero-action-cta">Kamera öffnen <i data-lucide="arrow-right" style="width:15px;height:15px"></i></div>
+        <div class="hero-action-cta">Plan öffnen <i data-lucide="arrow-right" style="width:15px;height:15px"></i></div>
       </button>
 
       <button class="hero-action-card tone-cyan" id="qa-health">
@@ -269,7 +276,11 @@ export function renderHomeView(container, ctx) {
   container.querySelector('#qa-workout')?.addEventListener('click', () => ctx.navigate('workout'));
   container.querySelector('#home-start-wk')?.addEventListener('click', () => ctx.navigate('workout'));
   container.querySelector('#qa-nutrition')?.addEventListener('click', () => ctx.navigate('nutrition'));
-  container.querySelector('#qa-barcode-quick')?.addEventListener('click', () => ctx.navigate('nutrition', { initialTab: 'barcode', autoStartCamera: true }));
+  container.querySelector('#qa-barcode-inline')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ctx.navigate('nutrition', { initialTab: 'barcode', autoStartCamera: true });
+  });
+  container.querySelector('#qa-calendar')?.addEventListener('click', () => ctx.navigate('calendar'));
   container.querySelector('#qa-health')?.addEventListener('click', () => ctx.navigate('health'));
 
   container.querySelector('#home-water-250')?.addEventListener('click', () => {
