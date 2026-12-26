@@ -41,8 +41,11 @@ let wkUi = {
     customCalories: '',
     notes: ''
   },
-  hevyPreview: null
+  hevyPreview: null,
+  editingTemplate: null // { id, name, color, exercises: [{ name, defaultSets, targetReps }] }
 };
+
+const TEMPLATE_COLORS = ['#F5A623', '#38BDF8', '#22C55E', '#F97316', '#A855F7', '#F43F5E'];
 
 function createEmptyManualDraft() {
   return {
@@ -187,33 +190,103 @@ function renderLiveStarter(templates) {
           <div>
             <h2 class="card-title" style="font-size:19px;"><i data-lucide="zap"></i> Neues Live-Workout starten</h2>
             <p style="font-size:13.5px; color:var(--text-muted); margin:4px 0 0;">
-              Wähle eine Vorlage (mit automatischem „Letztes Mal“-Vergleich) oder starte frei.
+              Wähle eine Vorlage (mit automatischem „Letztes Mal“-Vergleich), bearbeite deine Pläne oder starte frei.
             </p>
           </div>
-          <button class="btn btn-primary" id="btn-start-empty-live">
-            <i data-lucide="plus"></i> Freies Workout starten
-          </button>
+          <div class="row-wrap">
+            <button class="btn btn-secondary btn-sm" id="btn-new-template">
+              <i data-lucide="folder-plus"></i> Neue Vorlage
+            </button>
+            <button class="btn btn-primary btn-sm" id="btn-start-empty-live">
+              <i data-lucide="plus"></i> Freies Workout
+            </button>
+          </div>
         </div>
       </div>
+
+      ${wkUi.editingTemplate ? renderTemplateEditor(wkUi.editingTemplate) : ''}
 
       <div class="grid-2">
         ${templates.map((tpl) => `
           <div class="card stack-sm" style="border-top: 3px solid ${tpl.color || 'var(--gold)'};">
-            <div class="row-between">
+            <div class="row-between" style="gap:8px;">
               <h3 style="font-size:17px;">${escapeHtml(tpl.name)}</h3>
               <span class="badge badge-muted mono">${tpl.exercises.length} Übungen</span>
             </div>
             <div style="font-size:13px; color:var(--text-muted); line-height:1.6;">
               ${tpl.exercises.map((e) => `${escapeHtml(e.name)} <span class="mono" style="color:var(--text-dim);">(${e.defaultSets || 3}×${e.targetReps || '8-10'})</span>`).join(' · ')}
             </div>
-            <div class="row-between" style="margin-top:8px;">
+            <div class="row-between" style="margin-top:8px; flex-wrap:wrap; gap:8px;">
               <button class="btn btn-primary btn-sm" data-start-tpl="${tpl.id}">
                 <i data-lucide="play"></i> Live starten
               </button>
-              <button class="btn btn-ghost btn-xs" data-load-tpl-manual="${tpl.id}">Nachträglich füllen</button>
+              <div class="row" style="gap:4px;">
+                <button class="btn btn-secondary btn-xs" data-edit-tpl="${tpl.id}" title="Vorlage & Geräte bearbeiten">
+                  <i data-lucide="pencil" style="width:13px;height:13px;"></i> Bearbeiten
+                </button>
+                <button class="btn btn-ghost btn-xs" data-load-tpl-manual="${tpl.id}">Nachträglich</button>
+                <button class="btn btn-ghost btn-xs" style="padding:5px;" data-del-tpl="${tpl.id}" title="Vorlage löschen">
+                  <i data-lucide="trash-2" style="width:14px;height:14px;"></i>
+                </button>
+              </div>
             </div>
           </div>
         `).join('')}
+      </div>
+    </div>
+  `;
+}
+
+function renderTemplateEditor(tpl) {
+  return `
+    <div class="card stack-md" style="border-color: var(--gold-border);">
+      <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+        <h3 class="card-title"><i data-lucide="pencil"></i> ${tpl.isNew ? 'Neue Workout-Vorlage erstellen' : 'Workout-Vorlage bearbeiten'}</h3>
+        <button class="btn btn-ghost btn-xs" id="btn-tpl-cancel">Schließen</button>
+      </div>
+
+      <div class="grid-2" style="gap:12px;">
+        <div class="field">
+          <label for="tpl-edit-name">Plan-Name</label>
+          <input type="text" id="tpl-edit-name" class="input" value="${escapeHtml(tpl.name)}" placeholder="z. B. Oberkörper A / Push Gym" />
+        </div>
+        <div class="field">
+          <label>Akzentfarbe</label>
+          <div class="row-wrap" style="padding-top:4px;">
+            ${TEMPLATE_COLORS.map((col) => `
+              <button type="button" data-tpl-color="${col}" style="width:28px;height:28px;border-radius:8px;background:${col};border:2px solid ${tpl.color === col ? '#fff' : 'transparent'};box-shadow:${tpl.color === col ? '0 0 0 2px ' + col : 'none'};"></button>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+
+      <div class="stack-sm">
+        <label style="font-size:12.5px; font-weight:600; color:var(--text-muted);">Übungen / Geräte in dieser Vorlage</label>
+        ${tpl.exercises.map((ex, idx) => `
+          <div class="food-item-row" style="flex-wrap:wrap; gap:8px;">
+            <input type="text" list="exercise-datalist" class="input" style="flex:1; min-width:170px; padding:7px 10px;" data-tpl-ex-field="name" data-tpl-ex-idx="${idx}" value="${escapeHtml(ex.name)}" placeholder="Gerät / Übungsname (z. B. Brustpresse)" />
+            <div class="row" style="gap:6px;">
+              <input type="number" min="1" max="15" class="input mono" style="width:62px; padding:7px 8px;" data-tpl-ex-field="defaultSets" data-tpl-ex-idx="${idx}" value="${ex.defaultSets || 3}" title="Sätze" />
+              <span style="font-size:12px; color:var(--text-dim);">×</span>
+              <input type="text" class="input mono" style="width:74px; padding:7px 8px;" data-tpl-ex-field="targetReps" data-tpl-ex-idx="${idx}" value="${escapeHtml(ex.targetReps || '8-10')}" placeholder="8-10" title="Ziel-Wdh" />
+              <button type="button" class="icon-btn" style="width:30px;height:30px;" data-tpl-ex-move="${idx}:-1" title="Nach oben" ${idx === 0 ? 'disabled' : ''}><i data-lucide="chevron-up" style="width:14px;height:14px;"></i></button>
+              <button type="button" class="icon-btn" style="width:30px;height:30px;" data-tpl-ex-move="${idx}:1" title="Nach unten" ${idx === tpl.exercises.length - 1 ? 'disabled' : ''}><i data-lucide="chevron-down" style="width:14px;height:14px;"></i></button>
+              <button type="button" class="icon-btn" style="width:30px;height:30px;" data-tpl-ex-del="${idx}" title="Entfernen"><i data-lucide="x" style="width:14px;height:14px;"></i></button>
+            </div>
+          </div>
+        `).join('')}
+      </div>
+
+      <div class="row-between" style="flex-wrap:wrap; gap:10px;">
+        <button type="button" class="btn btn-secondary btn-sm" id="btn-tpl-add-ex">
+          <i data-lucide="plus"></i> Übung / Gerät hinzufügen
+        </button>
+        <div class="row">
+          <button type="button" class="btn btn-ghost btn-sm" id="btn-tpl-cancel-2">Abbrechen</button>
+          <button type="button" class="btn btn-primary btn-sm" id="btn-tpl-save">
+            <i data-lucide="save"></i> Vorlage speichern
+          </button>
+        </div>
       </div>
     </div>
   `;
@@ -654,6 +727,105 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
   container.querySelector('#btn-start-empty-live')?.addEventListener('click', () => {
     startLive('Freies Krafttraining', [{ name: 'Bankdrücken (Langhantel)', defaultSets: 3 }]);
   });
+
+  // Template Create / Edit / Delete
+  container.querySelector('#btn-new-template')?.addEventListener('click', () => {
+    wkUi.editingTemplate = {
+      id: '',
+      isNew: true,
+      name: 'Mein neuer Plan',
+      color: '#F5A623',
+      exercises: [
+        { name: 'Bankdrücken (Langhantel)', defaultSets: 3, targetReps: '8-10' },
+        { name: 'Latzug', defaultSets: 3, targetReps: '8-12' }
+      ]
+    };
+    ctx.rerender();
+  });
+
+  container.querySelectorAll('[data-edit-tpl]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const tpl = store.state.workoutTemplates.find((t) => t.id === b.dataset.editTpl);
+      if (tpl) {
+        wkUi.editingTemplate = structuredClone(tpl);
+        ctx.rerender();
+      }
+    });
+  });
+
+  container.querySelectorAll('[data-del-tpl]').forEach((b) => {
+    b.addEventListener('click', () => {
+      const tpl = store.state.workoutTemplates.find((t) => t.id === b.dataset.delTpl);
+      if (tpl) {
+        store.deleteWorkoutTemplate(tpl.id);
+        if (wkUi.editingTemplate?.id === tpl.id) wkUi.editingTemplate = null;
+        ctx.toast(`Vorlage "${tpl.name}" gelöscht.`);
+      }
+    });
+  });
+
+  if (wkUi.editingTemplate) {
+    const closeEditor = () => {
+      wkUi.editingTemplate = null;
+      ctx.rerender();
+    };
+    container.querySelector('#btn-tpl-cancel')?.addEventListener('click', closeEditor);
+    container.querySelector('#btn-tpl-cancel-2')?.addEventListener('click', closeEditor);
+    container.querySelector('#tpl-edit-name')?.addEventListener('input', (e) => {
+      wkUi.editingTemplate.name = e.target.value;
+    });
+    container.querySelectorAll('[data-tpl-color]').forEach((b) => {
+      b.addEventListener('click', () => {
+        wkUi.editingTemplate.color = b.dataset.tplColor;
+        ctx.rerender();
+      });
+    });
+    container.querySelectorAll('[data-tpl-ex-field]').forEach((inp) => {
+      inp.addEventListener('input', (e) => {
+        const idx = Number(inp.dataset.tplExIdx);
+        const field = inp.dataset.tplExField;
+        wkUi.editingTemplate.exercises[idx][field] = field === 'defaultSets' ? Math.max(1, parseInt(e.target.value, 10) || 1) : e.target.value;
+      });
+    });
+    container.querySelectorAll('[data-tpl-ex-move]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const [idx, dir] = b.dataset.tplExMove.split(':').map(Number);
+        const target = idx + dir;
+        const arr = wkUi.editingTemplate.exercises;
+        if (target >= 0 && target < arr.length) {
+          [arr[idx], arr[target]] = [arr[target], arr[idx]];
+          ctx.rerender();
+        }
+      });
+    });
+    container.querySelectorAll('[data-tpl-ex-del]').forEach((b) => {
+      b.addEventListener('click', () => {
+        wkUi.editingTemplate.exercises.splice(Number(b.dataset.tplExDel), 1);
+        ctx.rerender();
+      });
+    });
+    container.querySelector('#btn-tpl-add-ex')?.addEventListener('click', () => {
+      wkUi.editingTemplate.exercises.push({ name: '', defaultSets: 3, targetReps: '8-12' });
+      ctx.rerender();
+    });
+    container.querySelector('#btn-tpl-save')?.addEventListener('click', () => {
+      const cleanName = (wkUi.editingTemplate.name || '').trim();
+      const cleanEx = wkUi.editingTemplate.exercises
+        .map((e) => ({ name: (e.name || '').trim(), defaultSets: Math.max(1, Number(e.defaultSets) || 3), targetReps: (e.targetReps || '8-10').trim() }))
+        .filter((e) => e.name.length > 0);
+      if (!cleanName) return ctx.toast('Bitte einen Plan-Namen eingeben.', 'error');
+      if (!cleanEx.length) return ctx.toast('Bitte mindestens eine Übung / ein Gerät hinzufügen.', 'error');
+      store.saveWorkoutTemplate({
+        id: wkUi.editingTemplate.id || undefined,
+        name: cleanName,
+        color: wkUi.editingTemplate.color || '#F5A623',
+        exercises: cleanEx
+      });
+      wkUi.editingTemplate = null;
+      ctx.toast(`Vorlage "${cleanName}" gespeichert!`, 'success');
+      ctx.rerender();
+    });
+  }
 
   container.querySelectorAll('[data-start-tpl]').forEach((b) => {
     b.addEventListener('click', () => {

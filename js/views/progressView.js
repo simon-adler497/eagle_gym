@@ -4,6 +4,7 @@ import { store } from '../store.js';
 import { MICRO_DEFINITIONS } from '../types.js';
 import {
   aggregateNutritionForDate,
+  computeAllExerciseStats,
   computeWeightStats,
   evaluateVO2max,
   formatDateDE,
@@ -28,19 +29,13 @@ export function renderProgressView(container, ctx) {
   const profile = state.profile;
   const weightStats = computeWeightStats(state.healthLogs);
 
-  // Alle geloggten Kraftübungen sammeln
-  const exerciseSet = new Set();
-  for (const w of state.workouts) {
-    if (w.type === 'strength') {
-      for (const ex of w.exercises || []) {
-        if (ex.name) exerciseSet.add(ex.name);
-      }
-    }
-  }
-  const exerciseNames = Array.from(exerciseSet);
-  if (!selectedExercise || !exerciseSet.has(selectedExercise)) {
+  // Detaillierte Geräte- & Übungs-Statistiken
+  const allExStats = computeAllExerciseStats(state.workouts);
+  const exerciseNames = allExStats.map((e) => e.name);
+  if (!selectedExercise || !exerciseNames.includes(selectedExercise)) {
     selectedExercise = exerciseNames[0] || '';
   }
+  const activeExStat = allExStats.find((e) => e.name === selectedExercise) || null;
 
   // Letzte 7 Tage Ernährungs-Aggregation
   const last7Dates = [];
@@ -97,7 +92,92 @@ export function renderProgressView(container, ctx) {
         `).join('')}
       </section>
 
-      <!-- Charts Zeile 1: Gewicht & Kraftsteigerung -->
+      <!-- Dedizierte Geräte- & Übungs-Statistiken (Steigerung pro Gerät) -->
+      <section class="card stack-md">
+        <div class="row-between" style="flex-wrap:wrap; gap:10px;">
+          <div>
+            <h2 class="card-title"><i data-lucide="dumbbell"></i> Geräte- & Übungs-Statistiken (Steigerung)</h2>
+            <p style="font-size:13px; color:var(--text-muted); margin:3px 0 0;">
+              Wähle ein Gerät oder eine Übung, um deine genaue Steigerung (kg & %), deinen Bestwert (PR) und den Verlauf zu sehen.
+            </p>
+          </div>
+          ${exerciseNames.length ? `
+            <select id="prog-ex-select" class="select" style="width:auto; min-width:210px; padding:8px 12px; font-size:13.5px; font-weight:600;">
+              ${exerciseNames.map((n) => `<option value="${escapeHtml(n)}" ${n === selectedExercise ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
+            </select>
+          ` : ''}
+        </div>
+
+        ${activeExStat ? `
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(150px, 1fr)); gap:10px;">
+            <div class="stat-tile">
+              <div class="stat-label">Steigerung (e1RM)</div>
+              <div class="stat-value" style="font-size:20px; color:${activeExStat.deltaE1RM >= 0 ? 'var(--emerald)' : 'var(--coral)'};">
+                ${activeExStat.sessions >= 2
+                  ? `${activeExStat.deltaE1RM > 0 ? '+' : ''}${formatDE(activeExStat.deltaE1RM, 1)} kg`
+                  : '1. Einheit'}
+              </div>
+              <div class="stat-sub">
+                ${activeExStat.sessions >= 2
+                  ? `${activeExStat.deltaPct > 0 ? '+' : ''}${formatDE(activeExStat.deltaPct, 1)} % seit Start (${formatDateDE(activeExStat.first.date)})`
+                  : 'Ab der 2. Einheit wird deine Steigerung berechnet'}
+              </div>
+            </div>
+
+            <div class="stat-tile">
+              <div class="stat-label">Max-Gewicht (PR)</div>
+              <div class="stat-value" style="font-size:20px; color:var(--gold);">${formatDE(activeExStat.prWeight, 1)} kg</div>
+              <div class="stat-sub">
+                ${activeExStat.sessions >= 2
+                  ? `${activeExStat.deltaMaxW >= 0 ? '+' : ''}${formatDE(activeExStat.deltaMaxW, 1)} kg · am ${formatDateDE(activeExStat.prWeightDate)}`
+                  : `am ${formatDateDE(activeExStat.prWeightDate)}`}
+              </div>
+            </div>
+
+            <div class="stat-tile">
+              <div class="stat-label">Bestes e1RM</div>
+              <div class="stat-value" style="font-size:20px;">${formatDE(activeExStat.best1RM, 1)} kg</div>
+              <div class="stat-sub">Bester Satz: ${formatDE(activeExStat.bestSet.weightKg, null)} kg × ${activeExStat.bestSet.reps}</div>
+            </div>
+
+            <div class="stat-tile">
+              <div class="stat-label">Einheiten & Volumen</div>
+              <div class="stat-value" style="font-size:20px;">${activeExStat.sessions}×</div>
+              <div class="stat-sub">Max-Volumen: ${activeExStat.bestVolume} kg</div>
+            </div>
+          </div>
+
+          <div class="chart-container"><canvas id="chart-strength"></canvas></div>
+
+          <!-- Alle Geräte & Übungen auf einen Blick -->
+          <div class="divider" style="margin:4px 0;"></div>
+          <div style="font-size:13px; font-weight:700; color:var(--text-muted);">Alle deine Geräte & Übungen (${allExStats.length}) — antippen für Details</div>
+          <div class="stack-sm" style="max-height:280px; overflow-y:auto;">
+            ${allExStats.map((ex) => {
+              const isSel = ex.name === selectedExercise;
+              return `
+                <button type="button" class="food-item-row" data-pick-ex-stat="${escapeHtml(ex.name)}" style="width:100%; text-align:left; border-color:${isSel ? 'var(--gold-border)' : 'var(--border)'}; background:${isSel ? 'var(--gold-soft)' : 'var(--surface-elevated)'};">
+                  <div>
+                    <div style="font-weight:700; font-size:14px;">${escapeHtml(ex.name)}</div>
+                    <div class="mono" style="font-size:12px; color:var(--text-muted);">
+                      ${ex.sessions}× trainiert · PR ${formatDE(ex.prWeight, 1)} kg · e1RM ${formatDE(ex.first.est1RM, 1)} → ${formatDE(ex.latest.est1RM, 1)} kg
+                    </div>
+                  </div>
+                  <span class="badge ${ex.sessions < 2 ? 'badge-muted' : ex.deltaE1RM >= 0 ? 'badge-emerald' : 'badge-coral'} mono">
+                    ${ex.sessions >= 2
+                      ? `${ex.deltaE1RM > 0 ? '+' : ''}${formatDE(ex.deltaE1RM, 1)} kg (${ex.deltaPct > 0 ? '+' : ''}${formatDE(ex.deltaPct, 1)}%)`
+                      : 'Basis'}
+                  </span>
+                </button>
+              `;
+            }).join('')}
+          </div>
+        ` : `
+          <div class="empty-state">Logge Kraft-Workouts (oder importiere aus Hevy), um für jedes Gerät deine Steigerung in kg & % zu sehen.</div>
+        `}
+      </section>
+
+      <!-- Charts Zeile 1: Gewicht & Kalorien/Protein -->
       <section class="grid-2">
         <div class="card stack-sm">
           <div class="row-between">
@@ -110,39 +190,23 @@ export function renderProgressView(container, ctx) {
         </div>
 
         <div class="card stack-sm">
-          <div class="row-between" style="flex-wrap:wrap; gap:8px;">
-            <h2 class="card-title"><i data-lucide="dumbbell"></i> Kraftsteigerung (e1RM)</h2>
-            ${exerciseNames.length ? `
-              <select id="prog-ex-select" class="select" style="width:auto; padding:6px 10px; font-size:13px;">
-                ${exerciseNames.map((n) => `<option value="${escapeHtml(n)}" ${n === selectedExercise ? 'selected' : ''}>${escapeHtml(n)}</option>`).join('')}
-              </select>
-            ` : ''}
-          </div>
-          ${exerciseNames.length
-            ? `<div class="chart-container"><canvas id="chart-strength"></canvas></div>`
-            : `<div class="empty-state">Logge Kraft-Workouts (oder importiere aus Hevy), um deine Kraftkurven pro Übung zu sehen.</div>`}
-        </div>
-      </section>
-
-      <!-- Charts Zeile 2: Kalorien/Protein & VO2max -->
-      <section class="grid-2">
-        <div class="card stack-sm">
           <div class="row-between">
             <h2 class="card-title"><i data-lucide="flame"></i> Kalorien & Protein (7 Tage)</h2>
             <span class="mono" style="font-size:12px; color:var(--emerald);">Ø ${avgKcal} kcal · ${avgProt}g P</span>
           </div>
           <div class="chart-container"><canvas id="chart-nutrition"></canvas></div>
         </div>
+      </section>
 
-        <div class="card stack-sm">
-          <div class="row-between">
-            <h2 class="card-title"><i data-lucide="heart-pulse" style="color:var(--cyan);"></i> VO2max & Ausdauer-Trend</h2>
-            <span class="badge badge-cyan mono">${vo2Eval ? formatDE(vo2Eval.value, 1) + ' · ' + vo2Eval.level.split('/')[0].trim() : 'Offen'}</span>
-          </div>
-          ${vo2Entries.length >= 1
-            ? `<div class="chart-container"><canvas id="chart-vo2"></canvas></div>`
-            : `<div class="empty-state">Trag deinen VO2max-Wert unter <strong>Körper & Health</strong> ein, um deine Entwicklung zu verfolgen.</div>`}
+      <!-- Charts Zeile 2: VO2max -->
+      <section class="card stack-sm">
+        <div class="row-between">
+          <h2 class="card-title"><i data-lucide="heart-pulse" style="color:var(--cyan);"></i> VO2max & Ausdauer-Trend</h2>
+          <span class="badge badge-cyan mono">${vo2Eval ? formatDE(vo2Eval.value, 1) + ' · ' + vo2Eval.level.split('/')[0].trim() : 'Offen'}</span>
         </div>
+        ${vo2Entries.length >= 1
+          ? `<div class="chart-container"><canvas id="chart-vo2"></canvas></div>`
+          : `<div class="empty-state">Trag deinen VO2max-Wert unter <strong>Körper & Health</strong> ein, um deine Entwicklung zu verfolgen.</div>`}
       </section>
 
       <!-- Mikronährstoff-Wochenbilanz -->
@@ -174,6 +238,12 @@ export function renderProgressView(container, ctx) {
   container.querySelector('#prog-ex-select')?.addEventListener('change', (e) => {
     selectedExercise = e.target.value;
     ctx.rerender();
+  });
+  container.querySelectorAll('[data-pick-ex-stat]').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      selectedExercise = btn.dataset.pickExStat;
+      ctx.rerender();
+    });
   });
 
   if (typeof window.Chart !== 'undefined') {

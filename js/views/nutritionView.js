@@ -74,9 +74,16 @@ export function cleanupNutritionView() {
 }
 
 export function renderNutritionView(container, ctx) {
+  let shouldAutoStartCamera = false;
   if (ctx.initialTab) {
     uiState.tab = ctx.initialTab;
     ctx.initialTab = null;
+  }
+  if (ctx.autoStartCamera) {
+    shouldAutoStartCamera = true;
+    ctx.autoStartCamera = false;
+    uiState.tab = 'barcode';
+    uiState.cameraActive = true;
   }
   const { state } = store;
   const dateStr = state.selectedDate || getTodayStr();
@@ -439,7 +446,7 @@ export function renderNutritionView(container, ctx) {
     </section>
   `;
 
-  bindNutritionEvents(container, ctx, dateStr, filteredLocal);
+  bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoStartCamera);
 }
 
 function renderMiniBar(label, val, target, unit, color) {
@@ -528,7 +535,7 @@ function renderAiDraftEditor(draft) {
   `;
 }
 
-function bindNutritionEvents(container, ctx, dateStr, filteredLocal) {
+function bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoStartCamera = false) {
   const shiftDay = (delta) => {
     const dt = new Date(dateStr + 'T12:00:00');
     dt.setDate(dt.getDate() + delta);
@@ -565,9 +572,7 @@ function bindNutritionEvents(container, ctx, dateStr, filteredLocal) {
   });
 
   // Barcode Camera
-  container.querySelector('#btn-start-camera')?.addEventListener('click', async () => {
-    uiState.cameraActive = true;
-    ctx.rerender();
+  const launchScanner = async () => {
     try {
       await startBarcodeCamera(
         'barcode-reader',
@@ -576,13 +581,26 @@ function bindNutritionEvents(container, ctx, dateStr, filteredLocal) {
           ctx.toast(`Strichcode erkannt: ${code}`, 'success');
           await handleBarcodeLookup(code, ctx);
         },
-        (err) => {
+        () => {
           uiState.cameraActive = false;
-          ctx.toast('Kamera-Zugriff nicht möglich (HTTPS/Erlaubnis nötig). Du kannst den EAN-Code unten eintippen.', 'error');
+          ctx.toast('Kamera-Zugriff nicht möglich (bitte Kamera erlauben oder EAN unten eintippen).', 'error');
           ctx.rerender();
         }
       );
-    } catch {}
+    } catch {
+      uiState.cameraActive = false;
+      ctx.rerender();
+    }
+  };
+
+  if (shouldAutoStartCamera) {
+    launchScanner();
+  }
+
+  container.querySelector('#btn-start-camera')?.addEventListener('click', async () => {
+    uiState.cameraActive = true;
+    ctx.rerender();
+    await launchScanner();
   });
   container.querySelector('#btn-stop-camera')?.addEventListener('click', async () => {
     await stopBarcodeCamera();

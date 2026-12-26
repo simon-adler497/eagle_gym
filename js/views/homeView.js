@@ -269,7 +269,7 @@ export function renderHomeView(container, ctx) {
   container.querySelector('#qa-workout')?.addEventListener('click', () => ctx.navigate('workout'));
   container.querySelector('#home-start-wk')?.addEventListener('click', () => ctx.navigate('workout'));
   container.querySelector('#qa-nutrition')?.addEventListener('click', () => ctx.navigate('nutrition'));
-  container.querySelector('#qa-barcode-quick')?.addEventListener('click', () => ctx.navigate('nutrition', { initialTab: 'barcode' }));
+  container.querySelector('#qa-barcode-quick')?.addEventListener('click', () => ctx.navigate('nutrition', { initialTab: 'barcode', autoStartCamera: true }));
   container.querySelector('#qa-health')?.addEventListener('click', () => ctx.navigate('health'));
 
   container.querySelector('#home-water-250')?.addEventListener('click', () => {

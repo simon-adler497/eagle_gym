@@ -141,6 +141,7 @@ function render() {
   if (!container) return;
 
   const viewCtx = { ...ctx, ...viewParams };
+  viewParams = {};
 
   switch (currentView) {
     case 'workout':

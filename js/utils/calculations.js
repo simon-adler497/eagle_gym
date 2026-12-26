@@ -337,6 +337,97 @@ export function getLastExercisePerformance(workouts, exerciseName, excludeWorkou
   return null;
 }
 
+// Detaillierte Geräte- & Übungs-Statistiken (Steigerung in kg & %, PR, e1RM, Volumen, Verlauf)
+export function computeAllExerciseStats(workouts) {
+  const byName = new Map();
+  const sorted = [...(workouts || [])]
+    .filter((w) => w.type === 'strength')
+    .sort((a, b) => (a.startedAt || a.date || '').localeCompare(b.startedAt || b.date || ''));
+
+  for (const w of sorted) {
+    for (const ex of w.exercises || []) {
+      const name = (ex.name || '').trim();
+      if (!name) continue;
+      const doneSets = (ex.sets || []).filter((s) => Number(s.reps) > 0);
+      if (!doneSets.length) continue;
+
+      let sessionMaxW = 0;
+      let sessionBest1RM = 0;
+      let sessionBestSet = doneSets[0];
+      let sessionVol = 0;
+
+      for (const s of doneSets) {
+        const wKg = Number(s.weightKg) || 0;
+        const r = Number(s.reps) || 0;
+        sessionVol += wKg * r;
+        if (wKg > sessionMaxW) sessionMaxW = wKg;
+        const e1 = wKg * (1 + r / 30);
+        if (e1 >= sessionBest1RM) {
+          sessionBest1RM = e1;
+          sessionBestSet = { weightKg: wKg, reps: r };
+        }
+      }
+
+      if (!byName.has(name)) byName.set(name, []);
+      byName.get(name).push({
+        date: w.date,
+        maxWeightKg: sessionMaxW,
+        est1RM: Math.round(sessionBest1RM * 10) / 10,
+        bestSet: sessionBestSet,
+        volume: Math.round(sessionVol),
+        setsCount: doneSets.length
+      });
+    }
+  }
+
+  const results = [];
+  for (const [name, history] of byName.entries()) {
+    const first = history[0];
+    const latest = history[history.length - 1];
+    let prWeight = first.maxWeightKg;
+    let prWeightDate = first.date;
+    let best1RM = first.est1RM;
+    let bestSet = first.bestSet;
+    let bestVolume = first.volume;
+
+    for (const h of history) {
+      if (h.maxWeightKg >= prWeight) {
+        prWeight = h.maxWeightKg;
+        prWeightDate = h.date;
+      }
+      if (h.est1RM >= best1RM) {
+        best1RM = h.est1RM;
+        bestSet = h.bestSet;
+      }
+      if (h.volume > bestVolume) bestVolume = h.volume;
+    }
+
+    const deltaE1RM = history.length >= 2 ? Math.round((latest.est1RM - first.est1RM) * 10) / 10 : 0;
+    const deltaPct = history.length >= 2 && first.est1RM > 0
+      ? Math.round(((latest.est1RM - first.est1RM) / first.est1RM) * 1000) / 10
+      : 0;
+    const deltaMaxW = history.length >= 2 ? Math.round((latest.maxWeightKg - first.maxWeightKg) * 10) / 10 : 0;
+
+    results.push({
+      name,
+      sessions: history.length,
+      first,
+      latest,
+      prWeight,
+      prWeightDate,
+      best1RM,
+      bestSet,
+      bestVolume,
+      deltaE1RM,
+      deltaPct,
+      deltaMaxW,
+      history
+    });
+  }
+
+  return results.sort((a, b) => b.sessions - a.sessions || a.name.localeCompare(b.name, 'de'));
+}
+
 // Smarte, unaufdringliche Rhythmus-Empfehlungen (KEIN Zwang!)
 export function getSmartRhythmHints(healthLogs, workouts, todayStr = getTodayStr()) {
   const hints = [];
