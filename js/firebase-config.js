@@ -3,7 +3,7 @@
 // wird serverseitig durch Google-Login + firestore.rules abgesichert.
 
 export const DEFAULT_FIREBASE_CONFIG = {
-  apiKey: "AIzaSyDDVCUpX4ltMcGRINWP2FI7aII01zdMvV4",
+  apiKey: "AIzaSyDDVCUpX4ltMcgRINWP2FI7aII01zdMvV4",
   authDomain: "eagle-gym-1c043.firebaseapp.com",
   projectId: "eagle-gym-1c043",
   storageBucket: "eagle-gym-1c043.firebasestorage.app",
