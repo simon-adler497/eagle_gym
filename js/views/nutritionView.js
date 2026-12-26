@@ -75,6 +75,7 @@ export function cleanupNutritionView() {
 
 export function renderNutritionView(container, ctx) {
   let shouldAutoStartCamera = false;
+  let shouldAutoOpenPhoto = false;
   if (ctx.initialTab) {
     uiState.tab = ctx.initialTab;
     ctx.initialTab = null;
@@ -84,6 +85,11 @@ export function renderNutritionView(container, ctx) {
     ctx.autoStartCamera = false;
     uiState.tab = 'barcode';
     uiState.cameraActive = true;
+  }
+  if (ctx.autoOpenPhoto) {
+    shouldAutoOpenPhoto = true;
+    ctx.autoOpenPhoto = false;
+    uiState.tab = 'ai_photo';
   }
   const { state } = store;
   const dateStr = state.selectedDate || getTodayStr();
@@ -446,7 +452,7 @@ export function renderNutritionView(container, ctx) {
     </section>
   `;
 
-  bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoStartCamera);
+  bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoStartCamera, shouldAutoOpenPhoto);
 }
 
 function renderMiniBar(label, val, target, unit, color) {
@@ -535,7 +541,7 @@ function renderAiDraftEditor(draft) {
   `;
 }
 
-function bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoStartCamera = false) {
+function bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoStartCamera = false, shouldAutoOpenPhoto = false) {
   const shiftDay = (delta) => {
     const dt = new Date(dateStr + 'T12:00:00');
     dt.setDate(dt.getDate() + delta);
@@ -781,7 +787,11 @@ function bindNutritionEvents(container, ctx, dateStr, filteredLocal, shouldAutoS
   });
 
   // AI Photo
-  container.querySelector('#ai-photo-input')?.addEventListener('change', async (e) => {
+  const photoInput = container.querySelector('#ai-photo-input');
+  if (shouldAutoOpenPhoto && photoInput) {
+    try { photoInput.click(); } catch {}
+  }
+  photoInput?.addEventListener('change', async (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
     try {

@@ -104,6 +104,62 @@ export function getCalendarItemsForDate(state, dateStr) {
   return items.sort((a, b) => (a.time || '').localeCompare(b.time || ''));
 }
 
+// Findet das fällige / überfällige / nächste geplante Workout für die Startseiten-Checkliste
+export function getChecklistWorkoutItem(state, todayStr = getTodayStr()) {
+  // 1. Heute geplant?
+  const todayItems = getCalendarItemsForDate(state, todayStr);
+  const todayPending = todayItems.find((i) => !i.done);
+  if (todayPending) {
+    return {
+      ...todayPending,
+      status: 'today',
+      subLabel: `Heute · ${todayPending.time || '18:00'} Uhr`
+    };
+  }
+
+  // 2. Überfällige (nicht abgehakte) Einheit aus den letzten 7 Tagen?
+  for (let offset = 1; offset <= 7; offset++) {
+    const pastDate = addDays(todayStr, -offset);
+    const pastItems = getCalendarItemsForDate(state, pastDate);
+    const missed = pastItems.find((i) => !i.done);
+    if (missed) {
+      return {
+        ...missed,
+        status: 'overdue',
+        daysLate: offset,
+        subLabel: `${offset === 1 ? '1 Tag' : offset + ' Tage'} zu spät · ${formatDateDE(pastDate)}`
+      };
+    }
+  }
+
+  // 3. Wenn heute bereits erledigt, zeige es als abgehakt an
+  if (todayItems.length > 0 && todayItems.every((i) => i.done)) {
+    const firstDone = todayItems[0];
+    return {
+      ...firstDone,
+      status: 'done_today',
+      subLabel: `Heute erledigt · ${formatDateDE(todayStr)}`
+    };
+  }
+
+  // 4. Sonst nächste anstehende Einheit in den kommenden 14 Tagen suchen
+  for (let offset = 1; offset <= 14; offset++) {
+    const futureDate = addDays(todayStr, offset);
+    const futureItems = getCalendarItemsForDate(state, futureDate);
+    const nextItem = futureItems.find((i) => !i.done);
+    if (nextItem) {
+      const whenPrefix = offset === 1 ? 'Morgen' : `In ${offset} Tagen`;
+      return {
+        ...nextItem,
+        status: 'upcoming',
+        subLabel: `${whenPrefix} · ${formatDateDE(futureDate)} · ${nextItem.time || '18:00'} Uhr`
+      };
+    }
+  }
+
+  return null;
+}
+
 export function renderCalendarView(container, ctx) {
   const { state } = store;
   const todayStr = getTodayStr();

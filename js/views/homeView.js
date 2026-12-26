@@ -1,7 +1,7 @@
 // Eagle Gym — Smart-Startscreen (3 Quick-Action Hero Cards + Freiwillige Rhythmus-Hinweise + Heutiger Stand)
 
 import { store } from '../store.js';
-import { getCalendarItemsForDate } from './calendarView.js';
+import { getCalendarItemsForDate, getChecklistWorkoutItem } from './calendarView.js';
 import {
   aggregateNutritionForDate,
   computeWeightStats,
@@ -22,7 +22,17 @@ export function renderHomeView(container, ctx) {
   const weightStats = computeWeightStats(state.healthLogs);
   const todayWorkouts = state.workouts.filter((w) => w.date === todayStr);
   const todayPlanned = getCalendarItemsForDate(state, todayStr);
+  const checklistWorkout = getChecklistWorkoutItem(state, todayStr);
   const hints = getSmartRhythmHints(state.healthLogs, state.workouts, todayStr);
+
+  // Tages-Checkliste: Auto-Erkennung + manuelles Abhaken (über calendarEvents checkoffs synchronisiert)
+  const calEntries = state.calendarEntries || [];
+  const calGoalOverride = calEntries.find((e) => e.id === `chk_${todayStr}_goal_calories`);
+  const protGoalOverride = calEntries.find((e) => e.id === `chk_${todayStr}_goal_protein`);
+  const autoCalReached = totals.calories >= profile.targetCalories * 0.95;
+  const autoProtReached = totals.protein >= profile.targetProtein * 0.95;
+  const calGoalDone = calGoalOverride ? Boolean(calGoalOverride.done) : autoCalReached;
+  const protGoalDone = protGoalOverride ? Boolean(protGoalOverride.done) : autoProtReached;
 
   const hour = new Date().getHours();
   const greeting = hour < 11 ? 'Guten Morgen' : hour < 17 ? 'Hallo' : 'Guten Abend';
@@ -85,13 +95,15 @@ export function renderHomeView(container, ctx) {
           <span class="badge badge-emerald mono">${Math.round(totals.calories)} kcal</span>
         </div>
         <div>
-          <div class="hero-action-title">Essen & Barcode</div>
-          <div class="hero-action-desc">Strichcode scannen, Gramm/Portionen wählen oder per Freitext & Foto von der KI schätzen lassen.</div>
+          <div class="hero-action-title">Essen & Scanner</div>
+          <div class="hero-action-desc">Strichcode scannen, Teller abfotografieren (Foto-KI) oder Gramm & Portionen eintragen.</div>
         </div>
-        <div class="row-between" style="gap:6px;">
-          <span class="hero-action-cta">Tracken <i data-lucide="arrow-right" style="width:15px;height:15px"></i></span>
-          <button type="button" class="btn btn-secondary btn-xs" id="qa-barcode-inline" title="Direkt Barcode scannen" style="padding:4px 8px;">
-            <i data-lucide="camera" style="width:13px;height:13px;"></i> Scan
+        <div class="row-wrap" style="gap:6px;">
+          <button type="button" class="btn btn-secondary btn-xs" id="qa-barcode-inline" title="Strichcode-Scanner starten" style="padding:5px 8px; flex:1;">
+            <i data-lucide="scan-barcode" style="width:13px;height:13px;"></i> Barcode
+          </button>
+          <button type="button" class="btn btn-secondary btn-xs" id="qa-photo-ai-inline" title="Teller abfotografieren & KI schätzen lassen" style="padding:5px 8px; flex:1; border-color:var(--gold-border); color:var(--gold-bright);">
+            <i data-lucide="camera" style="width:13px;height:13px;"></i> Foto-KI
           </button>
         </div>
       </div>
@@ -119,6 +131,74 @@ export function renderHomeView(container, ctx) {
         </div>
         <div class="hero-action-cta">Werte aktualisieren <i data-lucide="arrow-right" style="width:15px;height:15px"></i></div>
       </button>
+    </section>
+
+    <!-- Tages-Checkliste (To-Do zum Abhaken: Nächstes Workout aus Kalender + Kalorien-/Proteinziel) -->
+    <section class="card stack-sm" style="margin-bottom:18px;" aria-label="Tages-Checkliste">
+      <div class="row-between" style="margin-bottom:2px;">
+        <h2 class="card-title" style="font-size:15.5px;"><i data-lucide="list-checks"></i> Heute abhaken</h2>
+        <button class="btn btn-ghost btn-xs" data-nav="calendar">Kalender →</button>
+      </div>
+
+      <div class="todo-list">
+        <!-- 1. Nächstes / fälliges Workout aus dem Kalender -->
+        ${checklistWorkout ? `
+          <div class="todo-row ${checklistWorkout.done ? 'done' : ''} ${checklistWorkout.status === 'overdue' ? 'overdue' : ''}">
+            <button type="button" class="todo-check ${checklistWorkout.done ? 'done' : ''}" id="todo-toggle-workout" title="Workout abhaken">
+              <i data-lucide="check" style="width:16px;height:16px;"></i>
+            </button>
+            <div class="todo-body">
+              <div class="todo-title">${escapeHtml(checklistWorkout.title)}</div>
+              <div class="todo-sub ${checklistWorkout.status === 'overdue' ? 'text-overdue' : ''}">
+                ${escapeHtml(checklistWorkout.subLabel)}
+              </div>
+            </div>
+            ${!checklistWorkout.done ? `
+              <button type="button" class="btn btn-primary btn-xs" id="todo-start-workout" style="padding:5px 10px;">
+                <i data-lucide="play" style="width:12px;height:12px;"></i> Start
+              </button>
+            ` : `<span class="badge badge-emerald" style="font-size:11px;">Erledigt</span>`}
+          </div>
+        ` : `
+          <div class="todo-row">
+            <div class="todo-body">
+              <div class="todo-title" style="color:var(--text-muted);">Kein Workout im Kalender geplant</div>
+              <div class="todo-sub">Im Kalender Wochenplan (3–5×/Woche) anlegen</div>
+            </div>
+            <button type="button" class="btn btn-secondary btn-xs" data-nav="calendar">Planen</button>
+          </div>
+        `}
+
+        <!-- 2. Kalorienziel erreicht (Auto + manuell abhakbar) -->
+        <div class="todo-row ${calGoalDone ? 'done' : ''}">
+          <button type="button" class="todo-check ${calGoalDone ? 'done' : ''}" id="todo-toggle-calories" title="Kalorienziel abhaken">
+            <i data-lucide="check" style="width:16px;height:16px;"></i>
+          </button>
+          <div class="todo-body">
+            <div class="todo-title">Kalorienziel erreicht</div>
+            <div class="todo-sub mono">
+              ${Math.round(totals.calories)} / ${profile.targetCalories} kcal
+              ${autoCalReached ? ' · Automatisch erkannt ✓' : (calGoalDone ? ' · Manuell abgehakt' : ` · noch ${kcalRemaining} kcal`)}
+            </div>
+          </div>
+          ${autoCalReached ? `<span class="badge badge-emerald" style="font-size:10.5px;">Auto ✓</span>` : ''}
+        </div>
+
+        <!-- 3. Proteinziel erreicht (Auto + manuell abhakbar) -->
+        <div class="todo-row ${protGoalDone ? 'done' : ''}">
+          <button type="button" class="todo-check ${protGoalDone ? 'done' : ''}" id="todo-toggle-protein" title="Proteinziel abhaken">
+            <i data-lucide="check" style="width:16px;height:16px;"></i>
+          </button>
+          <div class="todo-body">
+            <div class="todo-title">Proteinziel für Muskelaufbau</div>
+            <div class="todo-sub mono">
+              ${Math.round(totals.protein)}g / ${profile.targetProtein}g
+              ${autoProtReached ? ' · Automatisch erkannt ✓' : (protGoalDone ? ' · Manuell abgehakt' : '')}
+            </div>
+          </div>
+          ${autoProtReached ? `<span class="badge badge-emerald" style="font-size:10.5px;">Auto ✓</span>` : ''}
+        </div>
+      </div>
     </section>
 
     <!-- Dezente, freiwillige Rhythmus-Hinweise -->
@@ -280,8 +360,64 @@ export function renderHomeView(container, ctx) {
     e.stopPropagation();
     ctx.navigate('nutrition', { initialTab: 'barcode', autoStartCamera: true });
   });
+  container.querySelector('#qa-photo-ai-inline')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    ctx.navigate('nutrition', { initialTab: 'ai_photo', autoOpenPhoto: true });
+  });
   container.querySelector('#qa-calendar')?.addEventListener('click', () => ctx.navigate('calendar'));
   container.querySelector('#qa-health')?.addEventListener('click', () => ctx.navigate('health'));
+
+  // Tages-Checkliste Events
+  container.querySelector('#todo-toggle-workout')?.addEventListener('click', () => {
+    if (!checklistWorkout) return;
+    store.upsertCalendarEntry({
+      id: checklistWorkout.id,
+      kind: checklistWorkout.isRecurring ? 'checkoff' : 'manual',
+      date: checklistWorkout.date,
+      slotId: checklistWorkout.slotId || '',
+      title: checklistWorkout.title,
+      type: checklistWorkout.type,
+      templateId: checklistWorkout.templateId || '',
+      time: checklistWorkout.time || '18:00',
+      done: !checklistWorkout.done
+    });
+    ctx.toast(!checklistWorkout.done ? `"${checklistWorkout.title}" abgehakt! 💪` : 'Workout wieder offen', !checklistWorkout.done ? 'success' : 'info');
+  });
+
+  container.querySelector('#todo-start-workout')?.addEventListener('click', () => {
+    if (!checklistWorkout) return;
+    if (checklistWorkout.type === 'cardio') {
+      ctx.navigate('workout', { initialTab: 'cardio' });
+    } else {
+      ctx.navigate('workout', { startTemplateId: checklistWorkout.templateId || null, initialTab: 'live' });
+    }
+  });
+
+  container.querySelector('#todo-toggle-calories')?.addEventListener('click', () => {
+    const nextDone = !calGoalDone;
+    store.upsertCalendarEntry({
+      id: `chk_${todayStr}_goal_calories`,
+      kind: 'checkoff',
+      date: todayStr,
+      slotId: 'goal_calories',
+      title: 'Kalorienziel erreicht',
+      done: nextDone
+    });
+    ctx.toast(nextDone ? 'Kalorienziel abgehakt! 🔥' : 'Kalorienziel wieder offen', nextDone ? 'success' : 'info');
+  });
+
+  container.querySelector('#todo-toggle-protein')?.addEventListener('click', () => {
+    const nextDone = !protGoalDone;
+    store.upsertCalendarEntry({
+      id: `chk_${todayStr}_goal_protein`,
+      kind: 'checkoff',
+      date: todayStr,
+      slotId: 'goal_protein',
+      title: 'Proteinziel erreicht',
+      done: nextDone
+    });
+    ctx.toast(nextDone ? 'Proteinziel abgehakt! 💪' : 'Proteinziel wieder offen', nextDone ? 'success' : 'info');
+  });
 
   container.querySelector('#home-water-250')?.addEventListener('click', () => {
     store.addWater(todayStr, 250);

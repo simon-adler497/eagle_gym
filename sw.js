@@ -1,4 +1,4 @@
-const CACHE_NAME = 'eagle-gym-v6';
+const CACHE_NAME = 'eagle-gym-v7';
 const CORE_ASSETS = [
   './',
   './index.html',
