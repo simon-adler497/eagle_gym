@@ -1,0 +1,26 @@
+{
+  "name": "Eagle Gym — Fitness & Gesundheit",
+  "short_name": "Eagle Gym",
+  "description": "Persönlicher Fitness-, Muskelaufbau-, Ernährungs- & Gesundheits-Tracker mit Barcode-Scanner, Live-Workouts, VO2max & KI-Coach.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait-primary",
+  "background_color": "#090A0F",
+  "theme_color": "#090A0F",
+  "lang": "de",
+  "icons": [
+    {
+      "src": "./assets/eagle-icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "./assets/eagle-icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
