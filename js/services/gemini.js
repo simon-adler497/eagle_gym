@@ -3,30 +3,40 @@
 import { MICRO_DEFINITIONS } from '../types.js';
 import { aggregateNutritionForDate, computeWeightStats, evaluateVO2max, getTodayStr } from '../utils/calculations.js';
 
-const GEMINI_MODEL = 'gemini-2.5-flash';
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3-flash-preview', 'gemini-2.5-flash'];
 
-function buildEndpoint(apiKey) {
-  return `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_MODEL}:generateContent?key=${encodeURIComponent(apiKey)}`;
+function buildEndpoint(apiKey, model) {
+  return `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`;
 }
 
 async function callGemini(apiKey, payload) {
   if (!apiKey) {
     throw new Error('Kein Gemini API-Key hinterlegt. Du kannst ihn kostenlos unter Einstellungen → KI-Setup eintragen.');
   }
-  const res = await fetch(buildEndpoint(apiKey), {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(payload)
-  });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
+  let lastErr = null;
+  for (const model of GEMINI_MODELS) {
+    const res = await fetch(buildEndpoint(apiKey, model), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload)
+    });
+
+    const data = await res.json().catch(() => ({}));
+    if (res.ok) {
+      const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n') || '';
+      if (!text) throw new Error('Leere Antwort von Gemini erhalten.');
+      return text;
+    }
+
     const msg = data?.error?.message || `Gemini API Fehler (${res.status})`;
-    throw new Error(msg);
+    lastErr = new Error(msg);
+    // Nur bei Modell-nicht-verfügbar / 404 auf das nächste Modell zurückfallen
+    if (res.status !== 404 && !/no longer available|not found/i.test(msg)) {
+      throw lastErr;
+    }
   }
-  const text = data?.candidates?.[0]?.content?.parts?.map((p) => p.text || '').join('\n') || '';
-  if (!text) throw new Error('Leere Antwort von Gemini erhalten.');
-  return text;
+  throw lastErr || new Error('Gemini API nicht erreichbar.');
 }
 
 const NUTRITION_JSON_SCHEMA_PROMPT = `
