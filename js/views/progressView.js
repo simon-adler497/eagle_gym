@@ -7,6 +7,7 @@ import {
   computeWeightStats,
   evaluateVO2max,
   formatDateDE,
+  formatDE,
   getTodayStr
 } from '../utils/calculations.js';
 
@@ -101,7 +102,7 @@ export function renderProgressView(container, ctx) {
         <div class="card stack-sm">
           <div class="row-between">
             <h2 class="card-title"><i data-lucide="scale"></i> Gewicht & 7-Tage-Trend</h2>
-            <span class="mono" style="font-size:12.5px; color:var(--gold);">${weightStats.avg7 ? 'Ø ' + weightStats.avg7 + ' kg' : 'Keine Daten'}</span>
+            <span class="mono" style="font-size:12.5px; color:var(--gold);">${weightStats.avg7 ? 'Ø ' + formatDE(weightStats.avg7, 2) + ' kg' : 'Keine Daten'}</span>
           </div>
           ${weightStats.entries.length >= 2
             ? `<div class="chart-container"><canvas id="chart-weight"></canvas></div>`
@@ -136,7 +137,7 @@ export function renderProgressView(container, ctx) {
         <div class="card stack-sm">
           <div class="row-between">
             <h2 class="card-title"><i data-lucide="heart-pulse" style="color:var(--cyan);"></i> VO2max & Ausdauer-Trend</h2>
-            <span class="badge badge-cyan mono">${vo2Eval ? vo2Eval.value + ' · ' + vo2Eval.level.split('/')[0].trim() : 'Offen'}</span>
+            <span class="badge badge-cyan mono">${vo2Eval ? formatDE(vo2Eval.value, 1) + ' · ' + vo2Eval.level.split('/')[0].trim() : 'Offen'}</span>
           </div>
           ${vo2Entries.length >= 1
             ? `<div class="chart-container"><canvas id="chart-vo2"></canvas></div>`
@@ -161,7 +162,7 @@ export function renderProgressView(container, ctx) {
                 <div class="progress-fill" style="width:${Math.min(100, m.pct)}%; background:${m.color};"></div>
               </div>
               <div class="mono" style="font-size:11px; color:var(--text-dim); margin-top:4px;">
-                Ø ${m.target < 25 ? m.avg.toFixed(1) : Math.round(m.avg)} / ${m.target} ${m.unit}
+                Ø ${m.target < 25 ? formatDE(m.avg, 1) : Math.round(m.avg)} / ${m.target < 25 ? formatDE(m.target, 1) : m.target} ${m.unit}
               </div>
             </div>
           `).join('')}
@@ -186,12 +187,13 @@ function buildCompactInsights(profile, weightStats, avgProt, avgKcal, trackedDay
   // 1. Gewichtstrend Muskelaufbau
   if (weightStats.weeklyDelta !== null) {
     const d = weightStats.weeklyDelta;
+    const dFmt = (d > 0 ? '+' : '') + formatDE(d, 2);
     const text =
       d >= 0.1 && d <= 0.45
-        ? `Optimaler Muskelaufbau-Korridor (${d > 0 ? '+' : ''}${d} kg/Woche). Kalorienzufuhr genau halten!`
+        ? `Optimaler Muskelaufbau-Korridor (${dFmt} kg/Woche). Kalorienzufuhr genau halten!`
         : d < 0.1
-          ? `Trend bei ${d} kg/Woche. Für Muskelaufbau ggf. +150–200 kcal pro Tag ergänzen.`
-          : `Trend bei +${d} kg/Woche (recht schnell). Leicht reduzieren (~150 kcal), um lean aufzubauen.`;
+          ? `Trend bei ${dFmt} kg/Woche. Für Muskelaufbau ggf. +150–200 kcal pro Tag ergänzen.`
+          : `Trend bei ${dFmt} kg/Woche (recht schnell). Leicht reduzieren (~150 kcal), um lean aufzubauen.`;
     list.push({ title: 'Muskelaufbau-Trend', icon: 'trending-up', color: 'var(--gold)', text });
   } else {
     list.push({ title: 'Gewichtstrend', icon: 'scale', color: 'var(--gold)', text: 'Wiege dich 3–5× diese Woche, dann zeigt dir Eagle Gym automatisch deinen sauberen 7-Tage-Trend.' });
@@ -212,7 +214,7 @@ function buildCompactInsights(profile, weightStats, avgProt, avgKcal, trackedDay
 
   // 3. VO2max
   if (vo2Eval) {
-    list.push({ title: `VO2max (${vo2Eval.value})`, icon: 'heart-pulse', color: 'var(--cyan)', text: vo2Eval.protocol[0] });
+    list.push({ title: `VO2max (${formatDE(vo2Eval.value, 1)})`, icon: 'heart-pulse', color: 'var(--cyan)', text: vo2Eval.protocol[0] });
   } else {
     list.push({ title: 'VO2max-Potenzial', icon: 'heart-pulse', color: 'var(--cyan)', text: 'Trag deinen VO2max-Wert unter Körper & Health ein — du bekommst sofort persönliche Zone-2 & Intervall-Tipps.' });
   }

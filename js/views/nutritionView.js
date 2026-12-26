@@ -2,7 +2,7 @@
 
 import { store } from '../store.js';
 import { BUILTIN_FOODS, MEAL_TYPES, MICRO_DEFINITIONS, PORTION_PRESETS } from '../types.js';
-import { aggregateNutritionForDate, formatDateDE, getTodayStr } from '../utils/calculations.js';
+import { aggregateNutritionForDate, formatDateDE, formatDE, formatInputDE, getTodayStr, parseDecimalDE } from '../utils/calculations.js';
 import { lookupBarcode, searchOpenFoodFacts, startBarcodeCamera, stopBarcodeCamera } from '../services/openfoodfacts.js';
 import { analyzeFoodPhoto, analyzeFoodText, compressImageToBase64 } from '../services/gemini.js';
 
@@ -134,7 +134,7 @@ export function renderNutritionView(container, ctx) {
       <div class="row-between" style="flex-wrap:wrap; gap:10px; padding-top:6px; border-top:1px solid var(--border);">
         <div class="row" style="gap:8px;">
           <i data-lucide="droplets" style="width:16px;height:16px;color:var(--cyan);"></i>
-          <span style="font-size:13px;">Wasser: <strong class="mono">${(waterMl / 1000).toFixed(2)} L</strong> / ${(profile.targetWaterMl / 1000).toFixed(1)} L</span>
+          <span style="font-size:13px;">Wasser: <strong class="mono">${formatDE(waterMl / 1000, 2)} L</strong> / ${formatDE(profile.targetWaterMl / 1000, 1)} L</span>
         </div>
         <div class="row" style="gap:6px;">
           <button class="btn btn-secondary btn-xs" id="nut-water-minus">-250</button>
@@ -219,7 +219,7 @@ export function renderNutritionView(container, ctx) {
                     <span class="mono">${f.per100g.calories} kcal / 100g</span>
                   </div>
                 </div>
-                <span class="badge badge-emerald mono">${f.per100g.protein}g P</span>
+                <span class="badge badge-emerald mono">${formatDE(f.per100g.protein, 1)}g P</span>
               </button>
             `).join('')}
 
@@ -229,7 +229,7 @@ export function renderNutritionView(container, ctx) {
                 <button class="food-item-row" style="width:100%; text-align:left;" data-pick-off="${idx}">
                   <div>
                     <div style="font-weight:600; font-size:14px;">${escapeHtml(f.name)} ${f.brand ? `<span style="color:var(--text-dim); font-weight:400;">(${escapeHtml(f.brand)})</span>` : ''}</div>
-                    <div style="font-size:12px; color:var(--text-dim);" class="mono">${f.per100g.calories} kcal · P ${f.per100g.protein}g · KH ${f.per100g.carbs}g · F ${f.per100g.fat}g (pro 100g)</div>
+                    <div style="font-size:12px; color:var(--text-dim);" class="mono">${f.per100g.calories} kcal · P ${formatDE(f.per100g.protein, 1)}g · KH ${formatDE(f.per100g.carbs, 1)}g · F ${formatDE(f.per100g.fat, 1)}g (pro 100g)</div>
                   </div>
                   <span class="badge badge-cyan">Auswählen</span>
                 </button>
@@ -319,10 +319,10 @@ export function renderNutritionView(container, ctx) {
           <div class="row-between" style="flex-wrap:wrap; gap:12px;">
             <div class="row-wrap mono" style="font-size:13.5px;">
               <span><strong>${selectedScaled.calories}</strong> kcal</span>
-              <span style="color:var(--emerald);">P: <strong>${selectedScaled.protein}g</strong></span>
-              <span style="color:var(--gold);">KH: <strong>${selectedScaled.carbs}g</strong></span>
-              <span style="color:var(--coral);">F: <strong>${selectedScaled.fat}g</strong></span>
-              <span style="color:var(--text-muted);">Ballast.: ${selectedScaled.fiber}g</span>
+              <span style="color:var(--emerald);">P: <strong>${formatDE(selectedScaled.protein, 1)}g</strong></span>
+              <span style="color:var(--gold);">KH: <strong>${formatDE(selectedScaled.carbs, 1)}g</strong></span>
+              <span style="color:var(--coral);">F: <strong>${formatDE(selectedScaled.fat, 1)}g</strong></span>
+              <span style="color:var(--text-muted);">Ballast.: ${formatDE(selectedScaled.fiber, 1)}g</span>
             </div>
             <div class="row">
               <button class="btn btn-secondary btn-sm" id="btn-save-as-fav" title="Für später merken">
@@ -352,12 +352,13 @@ export function renderNutritionView(container, ctx) {
           ${MICRO_DEFINITIONS.map((m) => {
             const val = totals.micros[m.key] || 0;
             const pct = Math.min(100, Math.round((val / m.target) * 100));
-            const displayVal = m.unit === 'g' || m.target < 25 ? val.toFixed(1) : Math.round(val);
+            const displayVal = m.unit === 'g' || m.target < 25 ? formatDE(val, 1) : Math.round(val);
+            const displayTarget = m.unit === 'g' || m.target < 25 ? formatDE(m.target, 1) : m.target;
             return `
               <div class="micro-card" title="${escapeHtml(m.tip)}">
                 <div class="row-between" style="font-size:12.5px; margin-bottom:5px;">
                   <span style="font-weight:600;">${m.label}</span>
-                  <span class="mono" style="font-size:11.5px; color:var(--text-muted);">${displayVal}/${m.target} ${m.unit}</span>
+                  <span class="mono" style="font-size:11.5px; color:var(--text-muted);">${displayVal}/${displayTarget} ${m.unit}</span>
                 </div>
                 <div class="progress-bar" style="height:6px;">
                   <div class="progress-fill" style="width:${pct}%; background:${m.color};"></div>
@@ -414,7 +415,7 @@ export function renderNutritionView(container, ctx) {
                     <span class="mono" style="font-size:12px; color:var(--text-dim); font-weight:400;">(${item.grams}g${item.portionLabel ? ' · ' + escapeHtml(item.portionLabel) : ''})</span>
                   </div>
                   <div class="mono" style="font-size:12px; color:var(--text-muted);">
-                    ${Math.round(item.calories)} kcal · P ${item.protein}g · KH ${item.carbs}g · F ${item.fat}g
+                    ${Math.round(item.calories)} kcal · P ${formatDE(item.protein, 1)}g · KH ${formatDE(item.carbs, 1)}g · F ${formatDE(item.fat, 1)}g
                   </div>
                 </div>
                 <button class="icon-btn" style="width:32px;height:32px;" data-del-food="${item.id}" title="Löschen">
@@ -467,9 +468,9 @@ function renderCustomFoodForm() {
       </div>
       <div class="grid-2" style="gap:10px;">
         <div class="field"><label>Kalorien (kcal / 100g)</label><input required type="number" id="cf-kcal" class="input mono" placeholder="145" /></div>
-        <div class="field"><label>Protein (g / 100g)</label><input required type="number" step="0.1" id="cf-prot" class="input mono" placeholder="5.2" /></div>
-        <div class="field"><label>Kohlenhydrate (g / 100g)</label><input type="number" step="0.1" id="cf-carbs" class="input mono" value="0" /></div>
-        <div class="field"><label>Fett (g / 100g)</label><input type="number" step="0.1" id="cf-fat" class="input mono" value="0" /></div>
+        <div class="field"><label>Protein (g / 100g)</label><input required type="text" inputmode="decimal" id="cf-prot" class="input mono" placeholder="5,2" /></div>
+        <div class="field"><label>Kohlenhydrate (g / 100g)</label><input type="text" inputmode="decimal" id="cf-carbs" class="input mono" value="0" /></div>
+        <div class="field"><label>Fett (g / 100g)</label><input type="text" inputmode="decimal" id="cf-fat" class="input mono" value="0" /></div>
       </div>
       <div class="row" style="justify-content:flex-end;">
         <button type="button" class="btn btn-ghost btn-sm" id="cf-cancel">Abbrechen</button>
@@ -503,7 +504,7 @@ function renderAiDraftEditor(draft) {
             <span style="font-size:12px; color:var(--text-dim);">g</span>
             <input type="number" class="input mono" style="width:76px; padding:6px 8px; font-size:13px;" data-ai-field="calories" data-ai-idx="${idx}" value="${Math.round(item.calories || 0)}" title="kcal" />
             <span style="font-size:12px; color:var(--text-dim);">kcal</span>
-            <input type="number" step="0.1" class="input mono" style="width:68px; padding:6px 8px; font-size:13px;" data-ai-field="protein" data-ai-idx="${idx}" value="${Number(item.protein || 0)}" title="Protein g" />
+            <input type="text" inputmode="decimal" class="input mono" style="width:68px; padding:6px 8px; font-size:13px;" data-ai-field="protein" data-ai-idx="${idx}" value="${formatInputDE(item.protein || 0)}" title="Protein g" />
             <span style="font-size:12px; color:var(--emerald);">g P</span>
           </div>
         </div>
@@ -660,9 +661,9 @@ function bindNutritionEvents(container, ctx, dateStr, filteredLocal) {
       defaultGrams: Number(container.querySelector('#cf-grams').value) || 100,
       portionLabel: `1 Portion (${Number(container.querySelector('#cf-grams').value) || 100}g)`,
       caloriesPer100g: Number(container.querySelector('#cf-kcal').value) || 0,
-      proteinPer100g: Number(container.querySelector('#cf-prot').value) || 0,
-      carbsPer100g: Number(container.querySelector('#cf-carbs').value) || 0,
-      fatPer100g: Number(container.querySelector('#cf-fat').value) || 0
+      proteinPer100g: parseDecimalDE(container.querySelector('#cf-prot').value) || 0,
+      carbsPer100g: parseDecimalDE(container.querySelector('#cf-carbs').value) || 0,
+      fatPer100g: parseDecimalDE(container.querySelector('#cf-fat').value) || 0
     });
     uiState.showCreateCustom = false;
     uiState.selectedFood = normalizeCustomFoodToView(cf);
@@ -781,7 +782,7 @@ function bindNutritionEvents(container, ctx, dateStr, filteredLocal) {
       const idx = Number(inp.dataset.aiIdx);
       const field = inp.dataset.aiField;
       if (!uiState.aiDraft?.items?.[idx]) return;
-      uiState.aiDraft.items[idx][field] = field === 'name' ? e.target.value : Number(e.target.value) || 0;
+      uiState.aiDraft.items[idx][field] = field === 'name' ? e.target.value : (parseDecimalDE(e.target.value) || 0);
     });
   });
   container.querySelector('#btn-discard-ai')?.addEventListener('click', () => {

@@ -1,7 +1,16 @@
 // Eagle Gym — Körper & Gesundheit (Komplett freiwillig mit smarten Rhythmus-Empfehlungen + VO2max-Labor)
 
 import { store } from '../store.js';
-import { computeWeightStats, daysBetween, evaluateVO2max, formatDateDE, getTodayStr } from '../utils/calculations.js';
+import {
+  computeWeightStats,
+  daysBetween,
+  evaluateVO2max,
+  formatDateDE,
+  formatDE,
+  formatInputDE,
+  getTodayStr,
+  parseDecimalDE
+} from '../utils/calculations.js';
 
 export function renderHealthView(container, ctx) {
   const { state } = store;
@@ -19,6 +28,10 @@ export function renderHealthView(container, ctx) {
   const todayStr = getTodayStr();
   const measGap = lastMeasEntry ? daysBetween(lastMeasEntry.date, todayStr) : null;
   const vo2Gap = lastVo2Entry ? daysBetween(lastVo2Entry.date, todayStr) : null;
+
+  const sleepTotalMin = typeof entry.sleepHours === 'number' ? Math.round(entry.sleepHours * 60) : null;
+  const sleepH = sleepTotalMin !== null ? Math.floor(sleepTotalMin / 60) : '';
+  const sleepM = sleepTotalMin !== null ? sleepTotalMin % 60 : '';
 
   container.innerHTML = `
     <div class="page-header">
@@ -47,22 +60,22 @@ export function renderHealthView(container, ctx) {
           <div class="grid-2" style="gap:10px;">
             <div class="field">
               <label for="h-weight">Gewicht am ${formatDateDE(dateStr)} (kg)</label>
-              <input type="number" step="0.1" min="30" max="250" id="h-weight" class="input mono" style="font-size:18px; font-weight:700;" value="${entry.weightKg ?? ''}" placeholder="${weightStats.latest ? weightStats.latest.weightKg : 'z. B. 78.5'}" />
+              <input type="text" inputmode="decimal" id="h-weight" class="input mono" style="font-size:18px; font-weight:700;" value="${formatInputDE(entry.weightKg)}" placeholder="${weightStats.latest ? formatDE(weightStats.latest.weightKg, 1) : 'z. B. 78,5'}" />
             </div>
             <div class="field">
               <label for="h-bf">Körperfettanteil % (optional)</label>
-              <input type="number" step="0.1" min="4" max="55" id="h-bf" class="input mono" style="font-size:18px;" value="${entry.bodyFatPct ?? ''}" placeholder="z. B. 15.5" />
+              <input type="text" inputmode="decimal" id="h-bf" class="input mono" style="font-size:18px;" value="${formatInputDE(entry.bodyFatPct)}" placeholder="z. B. 15,5" />
             </div>
           </div>
 
           <div class="stat-tile">
             <div class="row-between">
               <span style="font-size:12.5px; color:var(--text-muted);">7-Tage-Durchschnitt</span>
-              <strong class="mono">${weightStats.avg7 ? weightStats.avg7.toFixed(2) + ' kg' : '–'}</strong>
+              <strong class="mono">${weightStats.avg7 ? formatDE(weightStats.avg7, 2) + ' kg' : '–'}</strong>
             </div>
             <div style="font-size:12px; color:var(--text-dim); margin-top:4px;">
               ${weightStats.weeklyDelta !== null
-                ? `Trend vs. Vorwoche: <strong class="mono" style="color:${weightStats.weeklyDelta >= 0 && weightStats.weeklyDelta <= 0.45 ? 'var(--emerald)' : 'var(--gold)'}">${weightStats.weeklyDelta > 0 ? '+' : ''}${weightStats.weeklyDelta} kg/Woche</strong> · Ideal für sauberen Muskelaufbau: +0,15 bis +0,35 kg/Woche.`
+                ? `Trend vs. Vorwoche: <strong class="mono" style="color:${weightStats.weeklyDelta >= 0 && weightStats.weeklyDelta <= 0.45 ? 'var(--emerald)' : 'var(--gold)'}">${weightStats.weeklyDelta > 0 ? '+' : ''}${formatDE(weightStats.weeklyDelta, 2)} kg/Woche</strong> · Ideal für sauberen Muskelaufbau: +0,15 bis +0,35 kg/Woche.`
                 : 'Tipp: Morgens nüchtern wiegen liefert den stabilsten 7-Tage-Trend.'}
             </div>
           </div>
@@ -81,8 +94,13 @@ export function renderHealthView(container, ctx) {
 
           <div class="grid-2" style="gap:10px;">
             <div class="field">
-              <label for="h-sleep-hrs">Schlafdauer (Stunden)</label>
-              <input type="number" step="0.25" min="0" max="16" id="h-sleep-hrs" class="input mono" value="${entry.sleepHours ?? ''}" placeholder="z. B. 7.5" />
+              <label>Schlafdauer (Std. & Min.)</label>
+              <div class="row" style="gap:6px;">
+                <input type="number" min="0" max="20" id="h-sleep-h" class="input mono" value="${sleepH}" placeholder="7" style="width:72px;" />
+                <span style="font-size:12px; color:var(--text-dim);">Std.</span>
+                <input type="number" min="0" max="59" id="h-sleep-m" class="input mono" value="${sleepM}" placeholder="30" style="width:72px;" />
+                <span style="font-size:12px; color:var(--text-dim);">Min.</span>
+              </div>
             </div>
             <div class="field">
               <label>Schlafqualität (1–5)</label>
@@ -130,7 +148,7 @@ export function renderHealthView(container, ctx) {
             <div class="grid-3" style="gap:10px;">
               <div class="field">
                 <label for="h-vo2">VO2max (ml/kg/min)</label>
-                <input type="number" step="0.1" min="15" max="95" id="h-vo2" class="input mono" style="font-size:17px; font-weight:700;" value="${entry.vo2max ?? ''}" placeholder="${lastVo2Entry ? lastVo2Entry.vo2max : 'z. B. 48'}" />
+                <input type="text" inputmode="decimal" id="h-vo2" class="input mono" style="font-size:17px; font-weight:700;" value="${formatInputDE(entry.vo2max)}" placeholder="${lastVo2Entry ? formatDE(lastVo2Entry.vo2max, 1) : 'z. B. 48,0'}" />
               </div>
               <div class="field">
                 <label for="h-rhr">Ruhepuls (bpm)</label>
@@ -152,7 +170,7 @@ export function renderHealthView(container, ctx) {
               <div class="row-between">
                 <div>
                   <div style="font-size:11.5px; color:var(--text-dim); text-transform:uppercase; font-weight:700;">Deine Einordnung (Alter ${state.profile.age})</div>
-                  <div style="font-size:18px; font-weight:800; color:${vo2Eval.color};">${vo2Eval.value} · ${vo2Eval.level}</div>
+                  <div style="font-size:18px; font-weight:800; color:${vo2Eval.color};">${formatDE(vo2Eval.value, 1)} · ${vo2Eval.level}</div>
                 </div>
                 <span class="badge badge-cyan mono">Top ${100 - vo2Eval.percentile}%</span>
               </div>
@@ -189,12 +207,12 @@ export function renderHealthView(container, ctx) {
         </div>
 
         <div class="grid-3" style="gap:10px;">
-          <div class="field"><label>Bizeps angespannt (cm)</label><input type="number" step="0.1" id="m-biceps" class="input mono" value="${m.bicepsCm ?? ''}" placeholder="${lastMeasEntry?.measurements?.bicepsCm ?? 'z. B. 37.5'}" /></div>
-          <div class="field"><label>Brustumfang (cm)</label><input type="number" step="0.1" id="m-chest" class="input mono" value="${m.chestCm ?? ''}" placeholder="${lastMeasEntry?.measurements?.chestCm ?? 'z. B. 102'}" /></div>
-          <div class="field"><label>Taille / Bauch (cm)</label><input type="number" step="0.1" id="m-waist" class="input mono" value="${m.waistCm ?? ''}" placeholder="${lastMeasEntry?.measurements?.waistCm ?? 'z. B. 82'}" /></div>
-          <div class="field"><label>Schultern (cm)</label><input type="number" step="0.1" id="m-shoulders" class="input mono" value="${m.shouldersCm ?? ''}" placeholder="${lastMeasEntry?.measurements?.shouldersCm ?? 'z. B. 118'}" /></div>
-          <div class="field"><label>Oberschenkel (cm)</label><input type="number" step="0.1" id="m-thigh" class="input mono" value="${m.thighCm ?? ''}" placeholder="${lastMeasEntry?.measurements?.thighCm ?? 'z. B. 58'}" /></div>
-          <div class="field"><label>Hüfte (cm)</label><input type="number" step="0.1" id="m-hips" class="input mono" value="${m.hipsCm ?? ''}" placeholder="${lastMeasEntry?.measurements?.hipsCm ?? 'z. B. 96'}" /></div>
+          <div class="field"><label>Bizeps angespannt (cm)</label><input type="text" inputmode="decimal" id="m-biceps" class="input mono" value="${formatInputDE(m.bicepsCm)}" placeholder="${lastMeasEntry?.measurements?.bicepsCm ? formatDE(lastMeasEntry.measurements.bicepsCm, 1) : 'z. B. 37,5'}" /></div>
+          <div class="field"><label>Brustumfang (cm)</label><input type="text" inputmode="decimal" id="m-chest" class="input mono" value="${formatInputDE(m.chestCm)}" placeholder="${lastMeasEntry?.measurements?.chestCm ? formatDE(lastMeasEntry.measurements.chestCm, 1) : 'z. B. 102,0'}" /></div>
+          <div class="field"><label>Taille / Bauch (cm)</label><input type="text" inputmode="decimal" id="m-waist" class="input mono" value="${formatInputDE(m.waistCm)}" placeholder="${lastMeasEntry?.measurements?.waistCm ? formatDE(lastMeasEntry.measurements.waistCm, 1) : 'z. B. 82,0'}" /></div>
+          <div class="field"><label>Schultern (cm)</label><input type="text" inputmode="decimal" id="m-shoulders" class="input mono" value="${formatInputDE(m.shouldersCm)}" placeholder="${lastMeasEntry?.measurements?.shouldersCm ? formatDE(lastMeasEntry.measurements.shouldersCm, 1) : 'z. B. 118,0'}" /></div>
+          <div class="field"><label>Oberschenkel (cm)</label><input type="text" inputmode="decimal" id="m-thigh" class="input mono" value="${formatInputDE(m.thighCm)}" placeholder="${lastMeasEntry?.measurements?.thighCm ? formatDE(lastMeasEntry.measurements.thighCm, 1) : 'z. B. 58,0'}" /></div>
+          <div class="field"><label>Hüfte (cm)</label><input type="text" inputmode="decimal" id="m-hips" class="input mono" value="${formatInputDE(m.hipsCm)}" placeholder="${lastMeasEntry?.measurements?.hipsCm ? formatDE(lastMeasEntry.measurements.hipsCm, 1) : 'z. B. 96,0'}" /></div>
         </div>
 
         <button class="btn btn-secondary btn-sm" id="btn-save-measurements" style="align-self:flex-start;">
@@ -234,8 +252,8 @@ export function renderHealthView(container, ctx) {
   // Save Weight
   container.querySelector('#btn-save-weight')?.addEventListener('click', () => {
     const patch = {};
-    const w = parseFloat(container.querySelector('#h-weight').value);
-    const bf = parseFloat(container.querySelector('#h-bf').value);
+    const w = parseDecimalDE(container.querySelector('#h-weight').value);
+    const bf = parseDecimalDE(container.querySelector('#h-bf').value);
     if (!isNaN(w) && w >= 20) patch.weightKg = w;
     if (!isNaN(bf) && bf >= 1) patch.bodyFatPct = bf;
     if (Object.keys(patch).length === 0) return ctx.toast('Bitte Gewicht oder KFA eingeben.', 'error');
@@ -243,11 +261,16 @@ export function renderHealthView(container, ctx) {
     ctx.toast('Körpergewicht gespeichert!', 'success');
   });
 
-  // Save Sleep
+  // Save Sleep (Stunden & Minuten)
   container.querySelector('#btn-save-sleep')?.addEventListener('click', () => {
-    const hrs = parseFloat(container.querySelector('#h-sleep-hrs').value);
+    const hRaw = container.querySelector('#h-sleep-h').value;
+    const mRaw = container.querySelector('#h-sleep-m').value;
     const patch = {};
-    if (!isNaN(hrs) && hrs >= 0) patch.sleepHours = hrs;
+    if (hRaw !== '' || mRaw !== '') {
+      const hrs = Math.max(0, parseInt(hRaw, 10) || 0);
+      const mins = Math.max(0, parseInt(mRaw, 10) || 0);
+      patch.sleepHours = Math.round((hrs + mins / 60) * 100) / 100;
+    }
     store.upsertHealthLog(dateStr, patch);
     ctx.toast('Schlaf & Tagesgefühl gespeichert!', 'success');
   });
@@ -255,7 +278,7 @@ export function renderHealthView(container, ctx) {
   // Save Vitals & VO2max
   container.querySelector('#btn-save-vitals')?.addEventListener('click', () => {
     const patch = {};
-    const vo2 = parseFloat(container.querySelector('#h-vo2').value);
+    const vo2 = parseDecimalDE(container.querySelector('#h-vo2').value);
     const rhr = parseInt(container.querySelector('#h-rhr').value, 10);
     const steps = parseInt(container.querySelector('#h-steps').value, 10);
     if (!isNaN(vo2) && vo2 >= 10) patch.vo2max = vo2;
@@ -278,7 +301,7 @@ export function renderHealthView(container, ctx) {
       ['hipsCm', '#m-hips']
     ];
     for (const [k, sel] of fields) {
-      const val = parseFloat(container.querySelector(sel).value);
+      const val = parseDecimalDE(container.querySelector(sel).value);
       if (!isNaN(val) && val > 0) meas[k] = val;
     }
     if (Object.keys(meas).length === 0) return ctx.toast('Bitte mindestens ein Maß eingeben.', 'error');

@@ -9,6 +9,67 @@ export function getTodayStr(date = new Date()) {
   return `${y}-${m}-${d}`;
 }
 
+// Deutsche Zahlenformatierung (Komma statt Punkt) & fehlertolerantes Parsen
+export function formatDE(val, decimals = 1) {
+  if (val === null || val === undefined || val === '' || isNaN(Number(val))) return '–';
+  const num = Number(val);
+  if (decimals === null) return String(num).replace('.', ',');
+  return num.toFixed(decimals).replace('.', ',');
+}
+
+export function formatInputDE(val) {
+  if (val === null || val === undefined || val === '') return '';
+  return String(val).replace('.', ',');
+}
+
+export function parseDecimalDE(val) {
+  if (val === null || val === undefined) return NaN;
+  const cleaned = String(val).trim().replace(/\s/g, '').replace(',', '.');
+  if (!cleaned) return NaN;
+  return parseFloat(cleaned);
+}
+
+export function splitMinutesToHM(totalMinutes) {
+  const m = Math.max(0, Math.round(Number(totalMinutes) || 0));
+  return { hours: Math.floor(m / 60), minutes: m % 60 };
+}
+
+export function formatDurationHM(totalMinutes) {
+  const { hours, minutes } = splitMinutesToHM(totalMinutes);
+  if (hours > 0 && minutes > 0) return `${hours} Std. ${minutes} Min.`;
+  if (hours > 0) return `${hours} Std.`;
+  return `${minutes} Min.`;
+}
+
+// Herzfrequenz-Zonen (Zone 1–5) anhand Alter (& optional Ruhepuls nach Karvonen)
+export function getHeartRateZones(age = 26, restingHr = null) {
+  const maxHr = Math.round(220 - (Number(age) || 26));
+  const rhr = Number(restingHr) >= 35 && Number(restingHr) <= 100 ? Number(restingHr) : null;
+  const calcBpm = (pct) => (rhr ? Math.round(rhr + (maxHr - rhr) * pct) : Math.round(maxHr * pct));
+
+  return {
+    maxHr,
+    usesKarvonen: Boolean(rhr),
+    zones: [
+      { id: 1, name: 'Zone 1', label: 'Regeneration', min: calcBpm(0.50), max: calcBpm(0.60), color: '#94A3B8', desc: 'Sehr locker, aktive Erholung' },
+      { id: 2, name: 'Zone 2', label: 'Grundlage', min: calcBpm(0.60), max: calcBpm(0.70), color: '#22C55E', desc: 'Ausdauer-Basis & Fettstoffwechsel' },
+      { id: 3, name: 'Zone 3', label: 'Aerob / Tempo', min: calcBpm(0.70), max: calcBpm(0.80), color: '#38BDF8', desc: 'Zügiges Tempo, mittlere Belastung' },
+      { id: 4, name: 'Zone 4', label: 'Schwelle', min: calcBpm(0.80), max: calcBpm(0.90), color: '#F5A623', desc: 'Laktatschwelle, intensives Tempo' },
+      { id: 5, name: 'Zone 5', label: 'VO2max', min: calcBpm(0.90), max: maxHr, color: '#F43F5E', desc: 'Maximal-Intervalle (z. B. 4×4 Min)' }
+    ]
+  };
+}
+
+export function detectHrZone(avgHr, age = 26, restingHr = null) {
+  const hr = Number(avgHr);
+  if (!hr || hr < 50) return null;
+  const { zones } = getHeartRateZones(age, restingHr);
+  for (let i = zones.length - 1; i >= 0; i--) {
+    if (hr >= zones[i].min) return zones[i];
+  }
+  return zones[0];
+}
+
 export function formatDateDE(dateStr) {
   if (!dateStr) return '';
   const [y, m, d] = dateStr.split('-').map(Number);

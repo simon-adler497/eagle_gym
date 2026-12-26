@@ -6,6 +6,8 @@ import {
   computeWeightStats,
   evaluateVO2max,
   formatDateDE,
+  formatDE,
+  formatDurationHM,
   getSmartRhythmHints,
   getTodayStr
 } from '../utils/calculations.js';
@@ -90,7 +92,7 @@ export function renderHomeView(container, ctx) {
       <button class="hero-action-card tone-cyan" id="qa-health">
         <div class="row-between">
           <div class="hero-icon-box"><i data-lucide="scale"></i></div>
-          <span class="badge badge-cyan mono">${weightStats.latest ? weightStats.latest.weightKg.toFixed(1) + ' kg' : 'Check-in'}</span>
+          <span class="badge badge-cyan mono">${weightStats.latest ? formatDE(weightStats.latest.weightKg, 1) + ' kg' : 'Check-in'}</span>
         </div>
         <div>
           <div class="hero-action-title">Gewicht & Gesundheit</div>
@@ -171,7 +173,7 @@ export function renderHomeView(container, ctx) {
         <div class="row-between" style="flex-wrap:wrap; gap:10px;">
           <div class="row" style="gap:8px;">
             <i data-lucide="droplets" style="width:16px;height:16px;color:var(--cyan);"></i>
-            <span style="font-size:13px;">Wasser: <strong class="mono">${(waterMl / 1000).toFixed(2)} L</strong> <span style="color:var(--text-dim);">(${waterPct}%)</span></span>
+            <span style="font-size:13px;">Wasser: <strong class="mono">${formatDE(waterMl / 1000, 2)} L</strong> <span style="color:var(--text-dim);">(${waterPct}%)</span></span>
           </div>
           <div class="row" style="gap:6px;">
             <button class="btn btn-secondary btn-xs" id="home-water-250">+250 ml</button>
@@ -190,17 +192,17 @@ export function renderHomeView(container, ctx) {
         <div class="grid-2" style="gap:10px;">
           <div class="stat-tile">
             <div class="stat-label">Gewicht (7T-Schnitt)</div>
-            <div class="stat-value">${weightStats.avg7 ? weightStats.avg7.toFixed(1) + ' kg' : '–'}</div>
+            <div class="stat-value">${weightStats.avg7 ? formatDE(weightStats.avg7, 1) + ' kg' : '–'}</div>
             <div class="stat-sub">
               ${weightStats.weeklyDelta !== null
-                ? `<span style="color:${weightStats.weeklyDelta >= 0 ? 'var(--emerald)' : 'var(--coral)'}">${weightStats.weeklyDelta > 0 ? '+' : ''}${weightStats.weeklyDelta} kg</span> vs. Vorwoche`
+                ? `<span style="color:${weightStats.weeklyDelta >= 0 ? 'var(--emerald)' : 'var(--coral)'}">${weightStats.weeklyDelta > 0 ? '+' : ''}${formatDE(weightStats.weeklyDelta, 2)} kg</span> vs. Vorwoche`
                 : 'Startwert unter Körper eintragen'}
             </div>
           </div>
 
           <div class="stat-tile">
             <div class="stat-label">VO2max Status</div>
-            <div class="stat-value" style="color:${vo2Eval ? vo2Eval.color : 'inherit'};">${vo2Eval ? vo2Eval.value : '–'}</div>
+            <div class="stat-value" style="color:${vo2Eval ? vo2Eval.color : 'inherit'};">${vo2Eval ? formatDE(vo2Eval.value, 1) : '–'}</div>
             <div class="stat-sub">${vo2Eval ? vo2Eval.level : 'Optional eintragen für Tipps'}</div>
           </div>
         </div>
@@ -217,7 +219,7 @@ export function renderHomeView(container, ctx) {
                   <div>
                     <div style="font-weight:600; font-size:14px;">${escapeHtml(w.title)}</div>
                     <div style="font-size:12px; color:var(--text-dim);">
-                      ${w.type === 'cardio' ? 'Cardio' : 'Kraft'} · ${w.durationMin} Min · ~${w.caloriesBurned || 0} kcal
+                      ${w.type === 'cardio' ? 'Cardio' : 'Kraft'} · ${formatDurationHM(w.durationMin)} · ~${w.caloriesBurned || 0} kcal${w.cardio?.hrZone ? ' · Zone ' + w.cardio.hrZone : ''}
                     </div>
                   </div>
                   <span class="badge ${w.type === 'cardio' ? 'badge-cyan' : 'badge-gold'}">${w.type === 'cardio' ? 'Cardio' : 'Kraft'}</span>

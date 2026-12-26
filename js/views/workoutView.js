@@ -4,11 +4,17 @@ import { store } from '../store.js';
 import { CARDIO_SPORTS, DEFAULT_EXERCISES } from '../types.js';
 import {
   computeWeightStats,
+  detectHrZone,
   estimateCardioCalories,
   formatDateDE,
+  formatDE,
+  formatDurationHM,
+  formatInputDE,
   formatPace,
+  getHeartRateZones,
   getLastExercisePerformance,
   getTodayStr,
+  parseDecimalDE,
   parsePaceInput
 } from '../utils/calculations.js';
 import { parseHevyCsv } from '../services/hevyImport.js';
@@ -24,9 +30,13 @@ let wkUi = {
     date: getTodayStr(),
     sport: 'running',
     title: 'Lauftraining',
-    distanceKm: '5.0',
-    durationMin: '30',
+    distanceKm: '5,0',
+    durationHours: '0',
+    durationMinutes: '30',
     paceStr: '6:00',
+    avgHr: '',
+    maxHr: '',
+    hrZone: 2,
     useCustomCalories: false,
     customCalories: '',
     notes: ''
@@ -38,12 +48,17 @@ function createEmptyManualDraft() {
   return {
     date: getTodayStr(),
     title: 'Krafttraining',
-    durationMin: 50,
+    durationHours: 0,
+    durationMinutes: 50,
     notes: '',
     exercises: [
       { name: 'Bankdrücken (Langhantel)', sets: [{ weightKg: 60, reps: 8, done: true }, { weightKg: 60, reps: 8, done: true }, { weightKg: 60, reps: 8, done: true }] }
     ]
   };
+}
+
+function getCardioTotalMinutes(c) {
+  return (parseInt(c.durationHours, 10) || 0) * 60 + (parseInt(c.durationMinutes, 10) || 0);
 }
 
 function playRestDoneBeep() {
@@ -107,10 +122,16 @@ export function renderWorkoutView(container, ctx) {
     wkUi.tab = 'live';
   }
 
+  const latestRestingHr = Object.values(state.healthLogs || {})
+    .filter((h) => Number(h.restingHr) >= 35)
+    .sort((a, b) => b.date.localeCompare(a.date))[0]?.restingHr || null;
+  const hrZonesInfo = getHeartRateZones(state.profile.age, latestRestingHr);
+
+  const cardioDurMin = getCardioTotalMinutes(wkUi.cardioDraft);
   const autoCardioKcal = estimateCardioCalories({
     sport: wkUi.cardioDraft.sport,
-    durationMin: parseFloat(wkUi.cardioDraft.durationMin) || 0,
-    distanceKm: parseFloat(wkUi.cardioDraft.distanceKm) || 0,
+    durationMin: cardioDurMin,
+    distanceKm: parseDecimalDE(wkUi.cardioDraft.distanceKm) || 0,
     paceMinPerKm: parsePaceInput(wkUi.cardioDraft.paceStr),
     weightKg: userWeight
   });
@@ -149,7 +170,7 @@ export function renderWorkoutView(container, ctx) {
     ${wkUi.tab === 'manual' ? renderManualStrengthForm(wkUi.manualDraft, state.workouts) : ''}
 
     <!-- TAB 3: CARDIO & PACE -->
-    ${wkUi.tab === 'cardio' ? renderCardioForm(wkUi.cardioDraft, autoCardioKcal, userWeight) : ''}
+    ${wkUi.tab === 'cardio' ? renderCardioForm(wkUi.cardioDraft, autoCardioKcal, userWeight, hrZonesInfo) : ''}
 
     <!-- TAB 4: VERLAUF & HEVY CSV IMPORT -->
     ${wkUi.tab === 'history' ? renderHistoryAndHevy(state.workouts) : ''}
@@ -258,8 +279,8 @@ function renderActiveLiveWorkout(active, allWorkouts) {
                 ${lastPerf ? `
                   <div style="font-size:12px; color:var(--cyan); margin-top:2px;">
                     Letztes Mal (${formatDateDE(lastPerf.date)}):
-                    <strong class="mono">${lastPerf.bestSet.weightKg} kg × ${lastPerf.bestSet.reps}</strong>
-                    · e1RM <span class="mono">${lastPerf.est1RM} kg</span>
+                    <strong class="mono">${formatDE(lastPerf.bestSet.weightKg, null)} kg × ${lastPerf.bestSet.reps}</strong>
+                    · e1RM <span class="mono">${formatDE(lastPerf.est1RM, 1)} kg</span>
                   </div>
                 ` : `<div style="font-size:12px; color:var(--text-dim);">Erste Aufzeichnung dieser Übung</div>`}
               </div>
@@ -274,7 +295,7 @@ function renderActiveLiveWorkout(active, allWorkouts) {
             ${ex.sets.map((s, sIdx) => `
               <div class="set-row">
                 <div class="set-num mono">${sIdx + 1}</div>
-                <input type="number" step="0.5" min="0" class="input mono" style="padding:7px 10px;" data-live-set="weightKg" data-ex="${exIdx}" data-set="${sIdx}" value="${s.weightKg ?? ''}" placeholder="kg" />
+                <input type="text" inputmode="decimal" class="input mono" style="padding:7px 10px;" data-live-set="weightKg" data-ex="${exIdx}" data-set="${sIdx}" value="${formatInputDE(s.weightKg)}" placeholder="kg" />
                 <input type="number" step="1" min="0" class="input mono" style="padding:7px 10px;" data-live-set="reps" data-ex="${exIdx}" data-set="${sIdx}" value="${s.reps ?? ''}" placeholder="Wdh" />
                 <button class="set-done-btn ${s.done ? 'done' : ''}" data-live-toggle-done="${exIdx}:${sIdx}" title="Satz abhaken & Pause starten">
                   <i data-lucide="check" style="width:17px;height:17px;"></i>
@@ -324,8 +345,13 @@ function renderManualStrengthForm(draft, allWorkouts) {
           <input type="date" id="man-date" class="input mono" value="${draft.date}" />
         </div>
         <div class="field">
-          <label>Dauer (Minuten)</label>
-          <input type="number" id="man-dur" class="input mono" min="5" max="300" value="${draft.durationMin}" />
+          <label>Dauer (Std. & Min.)</label>
+          <div class="row" style="gap:6px;">
+            <input type="number" id="man-dur-h" class="input mono" min="0" max="24" value="${draft.durationHours ?? 0}" style="width:72px;" />
+            <span style="font-size:12px; color:var(--text-dim);">Std.</span>
+            <input type="number" id="man-dur-m" class="input mono" min="0" max="59" value="${draft.durationMinutes ?? 50}" style="width:72px;" />
+            <span style="font-size:12px; color:var(--text-dim);">Min.</span>
+          </div>
         </div>
       </div>
 
@@ -338,12 +364,12 @@ function renderManualStrengthForm(draft, allWorkouts) {
                 <input type="text" list="exercise-datalist" class="input" style="font-weight:600; flex:1;" data-man-ex-name="${exIdx}" value="${escapeHtml(ex.name)}" placeholder="Übungsname" />
                 <button class="btn btn-ghost btn-xs" data-man-del-ex="${exIdx}"><i data-lucide="trash-2" style="width:14px;height:14px;"></i></button>
               </div>
-              ${lastPerf ? `<div style="font-size:12px; color:var(--cyan);">Letztes Mal: <span class="mono">${lastPerf.bestSet.weightKg} kg × ${lastPerf.bestSet.reps}</span></div>` : ''}
+              ${lastPerf ? `<div style="font-size:12px; color:var(--cyan);">Letztes Mal: <span class="mono">${formatDE(lastPerf.bestSet.weightKg, null)} kg × ${lastPerf.bestSet.reps}</span></div>` : ''}
 
               ${ex.sets.map((s, sIdx) => `
                 <div class="row" style="gap:8px;">
                   <span class="set-num mono">${sIdx + 1}</span>
-                  <input type="number" step="0.5" class="input mono" style="padding:7px 10px;" data-man-set="weightKg" data-ex="${exIdx}" data-set="${sIdx}" value="${s.weightKg}" placeholder="kg" />
+                  <input type="text" inputmode="decimal" class="input mono" style="padding:7px 10px;" data-man-set="weightKg" data-ex="${exIdx}" data-set="${sIdx}" value="${formatInputDE(s.weightKg)}" placeholder="kg" />
                   <span style="font-size:12px; color:var(--text-dim);">kg ×</span>
                   <input type="number" class="input mono" style="padding:7px 10px;" data-man-set="reps" data-ex="${exIdx}" data-set="${sIdx}" value="${s.reps}" placeholder="Wdh" />
                   <span style="font-size:12px; color:var(--text-dim);">Wdh</span>
@@ -365,11 +391,14 @@ function renderManualStrengthForm(draft, allWorkouts) {
   `;
 }
 
-function renderCardioForm(c, autoKcal, userWeight) {
+function renderCardioForm(c, autoKcal, userWeight, hrZonesInfo) {
   const sportMeta = CARDIO_SPORTS.find((s) => s.id === c.sport) || CARDIO_SPORTS[0];
-  const speedKmh = (parseFloat(c.distanceKm) > 0 && parseFloat(c.durationMin) > 0)
-    ? ((parseFloat(c.distanceKm) / (parseFloat(c.durationMin) / 60)).toFixed(1))
+  const distVal = parseDecimalDE(c.distanceKm);
+  const totalMin = getCardioTotalMinutes(c);
+  const speedKmh = (distVal > 0 && totalMin > 0)
+    ? formatDE(distVal / (totalMin / 60), 1)
     : '–';
+  const activeZone = hrZonesInfo.zones.find((z) => z.id === Number(c.hrZone)) || null;
 
   return `
     <div class="card stack-md">
@@ -377,7 +406,7 @@ function renderCardioForm(c, autoKcal, userWeight) {
         <div>
           <h2 class="card-title"><i data-lucide="footprints"></i> Cardio, Joggen & Radfahren</h2>
           <p style="font-size:13px; color:var(--text-muted); margin:3px 0 0;">
-            Gib Distanz, Dauer oder Pace ein — Eagle Gym berechnet deine Kalorien automatisch anhand deines Gewichts (<span class="mono">${userWeight} kg</span>) oder übernimmt deinen Wert aus Google Fit / Uhr.
+            Gib Distanz, Dauer (Std. & Min.), Pace und Puls/Zone ein — Eagle Gym berechnet deine Kalorien automatisch anhand deines Gewichts (<span class="mono">${formatDE(userWeight, 1)} kg</span>) oder übernimmt deinen Wert aus Google Fit / Uhr.
           </p>
         </div>
       </div>
@@ -402,15 +431,63 @@ function renderCardioForm(c, autoKcal, userWeight) {
       <div class="grid-3" style="gap:12px;">
         <div class="field">
           <label>Distanz (km)</label>
-          <input type="number" step="0.1" min="0" id="cardio-dist" class="input mono" value="${c.distanceKm}" placeholder="z. B. 5.5" />
+          <input type="text" inputmode="decimal" id="cardio-dist" class="input mono" value="${escapeHtml(c.distanceKm)}" placeholder="z. B. 5,5" />
         </div>
         <div class="field">
-          <label>Dauer (Minuten)</label>
-          <input type="number" step="1" min="1" id="cardio-dur" class="input mono" value="${c.durationMin}" placeholder="z. B. 32" />
+          <label>Dauer (Std. & Min.)</label>
+          <div class="row" style="gap:6px;">
+            <input type="number" min="0" max="24" id="cardio-dur-h" class="input mono" value="${c.durationHours}" placeholder="0" style="width:74px;" />
+            <span style="font-size:12px; color:var(--text-dim);">Std.</span>
+            <input type="number" min="0" max="59" id="cardio-dur-m" class="input mono" value="${c.durationMinutes}" placeholder="30" style="width:74px;" />
+            <span style="font-size:12px; color:var(--text-dim);">Min.</span>
+          </div>
         </div>
         <div class="field">
           <label>Pace (min/km) ${c.sport === 'cycling' ? `· Ø ${speedKmh} km/h` : ''}</label>
           <input type="text" id="cardio-pace" class="input mono" value="${escapeHtml(c.paceStr)}" placeholder="z. B. 5:45" />
+        </div>
+      </div>
+
+      <!-- Puls & Herzfrequenz-Zonen (Zone 1-5) -->
+      <div class="card-compact stack-sm" style="background:var(--surface-elevated); border:1px solid var(--border-strong);">
+        <div class="row-between" style="flex-wrap:wrap; gap:8px;">
+          <div style="font-weight:700; font-size:14px; display:flex; align-items:center; gap:7px;">
+            <i data-lucide="heart-pulse" style="width:16px;height:16px;color:var(--rose);"></i>
+            Puls & Herzfrequenz-Zonen
+          </div>
+          <span class="mono" style="font-size:11.5px; color:var(--text-dim);">
+            Max-HF ~${hrZonesInfo.maxHr} bpm ${hrZonesInfo.usesKarvonen ? '(Karvonen inkl. Ruhepuls)' : '(altersbasiert)'}
+          </span>
+        </div>
+
+        <div class="grid-2" style="gap:10px;">
+          <div class="field">
+            <label for="cardio-avg-hr">Ø Puls (bpm)</label>
+            <input type="number" min="50" max="230" id="cardio-avg-hr" class="input mono" value="${escapeHtml(c.avgHr)}" placeholder="z. B. 142 (erkennt Zone automatisch)" />
+          </div>
+          <div class="field">
+            <label for="cardio-max-hr">Max-Puls (bpm, optional)</label>
+            <input type="number" min="60" max="235" id="cardio-max-hr" class="input mono" value="${escapeHtml(c.maxHr)}" placeholder="z. B. 168" />
+          </div>
+        </div>
+
+        <div class="field">
+          <label>Trainingszone wählen (oder automatisch über Ø Puls)</label>
+          <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(125px, 1fr)); gap:8px;">
+            ${hrZonesInfo.zones.map((z) => {
+              const selected = Number(c.hrZone) === z.id;
+              return `
+                <button type="button" data-pick-zone="${z.id}" style="text-align:left; padding:9px 11px; border-radius:10px; background:${selected ? 'var(--surface)' : 'var(--surface-hover)'}; border:1px solid ${selected ? z.color : 'var(--border)'}; box-shadow:${selected ? '0 0 0 1px ' + z.color : 'none'}; transition:all 0.15s;">
+                  <div class="row-between" style="margin-bottom:2px;">
+                    <strong style="font-size:12.5px; color:${z.color};">${z.name}</strong>
+                    <span class="mono" style="font-size:11px; color:var(--text-muted);">${z.min}–${z.max}</span>
+                  </div>
+                  <div style="font-size:11.5px; color:var(--text-muted);">${z.label}</div>
+                </button>
+              `;
+            }).join('')}
+          </div>
+          ${activeZone ? `<div style="font-size:12px; color:var(--text-dim); margin-top:4px;"><strong style="color:${activeZone.color};">${activeZone.name} (${activeZone.label}):</strong> ${activeZone.min}–${activeZone.max} bpm · ${activeZone.desc}</div>` : ''}
         </div>
       </div>
 
@@ -423,7 +500,7 @@ function renderCardioForm(c, autoKcal, userWeight) {
               ${c.useCustomCalories ? (Number(c.customCalories) || 0) : autoKcal} kcal
             </div>
             <div style="font-size:12px; color:var(--text-muted);">
-              ${c.useCustomCalories ? 'Eigene Angabe (z. B. Google Fit / Uhr)' : `Automatisch berechnet (MET für ${sportMeta.label}, ${userWeight} kg)`}
+              ${c.useCustomCalories ? 'Eigene Angabe (z. B. Google Fit / Uhr)' : `Automatisch berechnet (MET für ${sportMeta.label}, ${formatDE(userWeight, 1)} kg)`}
             </div>
           </div>
           <div class="stack-sm" style="align-items:flex-end;">
@@ -510,9 +587,9 @@ function renderHistoryAndHevy(workouts) {
                       ${w.source === 'hevy_csv' ? `<span class="badge badge-muted">Hevy</span>` : ''}
                     </div>
                     <div class="mono" style="font-size:12.5px; color:var(--text-muted);">
-                      ${w.durationMin} Min · ~${w.caloriesBurned || 0} kcal
+                      ${formatDurationHM(w.durationMin)} · ~${w.caloriesBurned || 0} kcal
                       ${w.type === 'cardio' && w.cardio
-                        ? ` · ${w.cardio.distanceKm ? w.cardio.distanceKm + ' km' : ''}${w.cardio.paceMinPerKm ? ' · Pace ' + formatPace(w.cardio.paceMinPerKm) + '/km' : ''}`
+                        ? `${w.cardio.distanceKm ? ' · ' + formatDE(w.cardio.distanceKm, 1) + ' km' : ''}${w.cardio.paceMinPerKm ? ' · Pace ' + formatPace(w.cardio.paceMinPerKm) + '/km' : ''}${w.cardio.avgHr ? ' · Ø ' + w.cardio.avgHr + ' bpm' : ''}${w.cardio.hrZone ? ' · Zone ' + w.cardio.hrZone : ''}`
                         : ` · ${setsCount} Sätze · ${Math.round(vol)} kg Volumen`}
                     </div>
                     ${w.type === 'strength' && w.exercises?.length ? `
@@ -582,7 +659,8 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
         wkUi.manualDraft = {
           date: getTodayStr(),
           title: tpl.name,
-          durationMin: 55,
+          durationHours: 0,
+          durationMinutes: 55,
           notes: '',
           exercises: tpl.exercises.map((e) => ({
             name: e.name,
@@ -639,7 +717,8 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
         const exIdx = Number(inp.dataset.ex);
         const sIdx = Number(inp.dataset.set);
         const next = structuredClone(store.state.activeWorkout);
-        next.exercises[exIdx].sets[sIdx][inp.dataset.liveSet] = e.target.value === '' ? '' : Number(e.target.value);
+        const parsed = parseDecimalDE(e.target.value);
+        next.exercises[exIdx].sets[sIdx][inp.dataset.liveSet] = isNaN(parsed) ? '' : parsed;
         store.setActiveWorkout(next);
       });
     });
@@ -749,7 +828,8 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
   if (wkUi.tab === 'manual') {
     container.querySelector('#man-title')?.addEventListener('input', (e) => { wkUi.manualDraft.title = e.target.value; });
     container.querySelector('#man-date')?.addEventListener('change', (e) => { wkUi.manualDraft.date = e.target.value; });
-    container.querySelector('#man-dur')?.addEventListener('input', (e) => { wkUi.manualDraft.durationMin = Number(e.target.value) || 45; });
+    container.querySelector('#man-dur-h')?.addEventListener('input', (e) => { wkUi.manualDraft.durationHours = Math.max(0, parseInt(e.target.value, 10) || 0); });
+    container.querySelector('#man-dur-m')?.addEventListener('input', (e) => { wkUi.manualDraft.durationMinutes = Math.max(0, parseInt(e.target.value, 10) || 0); });
 
     container.querySelectorAll('[data-man-ex-name]').forEach((inp) => {
       inp.addEventListener('change', (e) => {
@@ -759,7 +839,8 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
     });
     container.querySelectorAll('[data-man-set]').forEach((inp) => {
       inp.addEventListener('input', (e) => {
-        wkUi.manualDraft.exercises[Number(inp.dataset.ex)].sets[Number(inp.dataset.set)][inp.dataset.manSet] = Number(e.target.value) || 0;
+        const parsed = parseDecimalDE(e.target.value);
+        wkUi.manualDraft.exercises[Number(inp.dataset.ex)].sets[Number(inp.dataset.set)][inp.dataset.manSet] = isNaN(parsed) ? 0 : parsed;
       });
     });
     container.querySelectorAll('[data-man-add-set]').forEach((b) => {
@@ -790,7 +871,7 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
     container.querySelector('#btn-man-save')?.addEventListener('click', () => {
       const validEx = wkUi.manualDraft.exercises.filter((e) => e.name.trim() && e.sets.length > 0);
       if (!validEx.length) return ctx.toast('Bitte mindestens eine Übung eintragen.', 'error');
-      const dur = Number(wkUi.manualDraft.durationMin) || 45;
+      const dur = Math.max(1, (parseInt(wkUi.manualDraft.durationHours, 10) || 0) * 60 + (parseInt(wkUi.manualDraft.durationMinutes, 10) || 0));
       store.saveWorkout({
         date: wkUi.manualDraft.date || getTodayStr(),
         startedAt: `${wkUi.manualDraft.date || getTodayStr()}T12:00:00.000Z`,
@@ -807,13 +888,17 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
     });
   }
 
-  // Cardio Form with Pace <-> Dist <-> Dur auto-sync
+  // Cardio Form with Pace <-> Dist <-> Dur (Std & Min) + Puls & Zones
   if (wkUi.tab === 'cardio') {
     const syncPace = () => {
-      const dist = parseFloat(wkUi.cardioDraft.distanceKm);
-      const dur = parseFloat(wkUi.cardioDraft.durationMin);
+      const dist = parseDecimalDE(wkUi.cardioDraft.distanceKm);
+      const dur = getCardioTotalMinutes(wkUi.cardioDraft);
       if (dist > 0 && dur > 0) wkUi.cardioDraft.paceStr = formatPace(dur / dist);
     };
+
+    const latestRestingHr = Object.values(store.state.healthLogs || {})
+      .filter((h) => Number(h.restingHr) >= 35)
+      .sort((a, b) => b.date.localeCompare(a.date))[0]?.restingHr || null;
 
     container.querySelector('#cardio-sport')?.addEventListener('change', (e) => {
       wkUi.cardioDraft.sport = e.target.value;
@@ -824,23 +909,52 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
     container.querySelector('#cardio-title')?.addEventListener('input', (e) => { wkUi.cardioDraft.title = e.target.value; });
     container.querySelector('#cardio-date')?.addEventListener('change', (e) => { wkUi.cardioDraft.date = e.target.value; });
     container.querySelector('#cardio-dist')?.addEventListener('change', (e) => {
-      wkUi.cardioDraft.distanceKm = e.target.value;
+      wkUi.cardioDraft.distanceKm = e.target.value.replace('.', ',');
       syncPace();
       ctx.rerender();
     });
-    container.querySelector('#cardio-dur')?.addEventListener('change', (e) => {
-      wkUi.cardioDraft.durationMin = e.target.value;
+    container.querySelector('#cardio-dur-h')?.addEventListener('change', (e) => {
+      wkUi.cardioDraft.durationHours = String(Math.max(0, parseInt(e.target.value, 10) || 0));
+      syncPace();
+      ctx.rerender();
+    });
+    container.querySelector('#cardio-dur-m')?.addEventListener('change', (e) => {
+      const mins = Math.max(0, parseInt(e.target.value, 10) || 0);
+      if (mins >= 60) {
+        const extraH = Math.floor(mins / 60);
+        wkUi.cardioDraft.durationHours = String((parseInt(wkUi.cardioDraft.durationHours, 10) || 0) + extraH);
+        wkUi.cardioDraft.durationMinutes = String(mins % 60);
+      } else {
+        wkUi.cardioDraft.durationMinutes = String(mins);
+      }
       syncPace();
       ctx.rerender();
     });
     container.querySelector('#cardio-pace')?.addEventListener('change', (e) => {
       wkUi.cardioDraft.paceStr = e.target.value;
       const paceVal = parsePaceInput(e.target.value);
-      const dist = parseFloat(wkUi.cardioDraft.distanceKm);
+      const dist = parseDecimalDE(wkUi.cardioDraft.distanceKm);
       if (paceVal > 0 && dist > 0) {
-        wkUi.cardioDraft.durationMin = String(Math.round(paceVal * dist));
+        const tot = Math.round(paceVal * dist);
+        wkUi.cardioDraft.durationHours = String(Math.floor(tot / 60));
+        wkUi.cardioDraft.durationMinutes = String(tot % 60);
       }
       ctx.rerender();
+    });
+    container.querySelector('#cardio-avg-hr')?.addEventListener('change', (e) => {
+      wkUi.cardioDraft.avgHr = e.target.value;
+      const detected = detectHrZone(parseInt(e.target.value, 10), store.state.profile.age, latestRestingHr);
+      if (detected) wkUi.cardioDraft.hrZone = detected.id;
+      ctx.rerender();
+    });
+    container.querySelector('#cardio-max-hr')?.addEventListener('input', (e) => {
+      wkUi.cardioDraft.maxHr = e.target.value;
+    });
+    container.querySelectorAll('[data-pick-zone]').forEach((b) => {
+      b.addEventListener('click', () => {
+        wkUi.cardioDraft.hrZone = Number(b.dataset.pickZone);
+        ctx.rerender();
+      });
     });
     container.querySelector('#cardio-custom-kcal-toggle')?.addEventListener('change', (e) => {
       wkUi.cardioDraft.useCustomCalories = e.target.checked;
@@ -853,9 +967,22 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
     container.querySelector('#cardio-notes')?.addEventListener('input', (e) => { wkUi.cardioDraft.notes = e.target.value; });
 
     container.querySelector('#btn-save-cardio')?.addEventListener('click', () => {
-      const dur = Number(wkUi.cardioDraft.durationMin) || 0;
-      if (dur <= 0) return ctx.toast('Bitte eine gültige Dauer eingeben.', 'error');
+      const dur = getCardioTotalMinutes(wkUi.cardioDraft);
+      if (dur <= 0) return ctx.toast('Bitte eine gültige Dauer (Std. oder Min.) eingeben.', 'error');
       const finalKcal = wkUi.cardioDraft.useCustomCalories ? Number(wkUi.cardioDraft.customCalories) || autoCardioKcal : autoCardioKcal;
+      const avgHrVal = parseInt(wkUi.cardioDraft.avgHr, 10);
+      const maxHrVal = parseInt(wkUi.cardioDraft.maxHr, 10);
+      const cardioObj = {
+        sport: wkUi.cardioDraft.sport,
+        distanceKm: parseDecimalDE(wkUi.cardioDraft.distanceKm) || 0,
+        durationMin: dur,
+        paceMinPerKm: parsePaceInput(wkUi.cardioDraft.paceStr) || 0,
+        hrZone: Number(wkUi.cardioDraft.hrZone) || null,
+        customCalories: Boolean(wkUi.cardioDraft.useCustomCalories)
+      };
+      if (!isNaN(avgHrVal) && avgHrVal > 0) cardioObj.avgHr = avgHrVal;
+      if (!isNaN(maxHrVal) && maxHrVal > 0) cardioObj.maxHr = maxHrVal;
+
       store.saveWorkout({
         date: wkUi.cardioDraft.date || getTodayStr(),
         startedAt: `${wkUi.cardioDraft.date || getTodayStr()}T12:00:00.000Z`,
@@ -864,16 +991,10 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
         title: wkUi.cardioDraft.title || 'Cardio',
         notes: wkUi.cardioDraft.notes || '',
         caloriesBurned: finalKcal,
-        cardio: {
-          sport: wkUi.cardioDraft.sport,
-          distanceKm: parseFloat(wkUi.cardioDraft.distanceKm) || 0,
-          durationMin: dur,
-          paceMinPerKm: parsePaceInput(wkUi.cardioDraft.paceStr) || 0,
-          customCalories: Boolean(wkUi.cardioDraft.useCustomCalories)
-        }
+        cardio: cardioObj
       });
       wkUi.tab = 'history';
-      ctx.toast(`Cardio gespeichert (${finalKcal} kcal)!`, 'success');
+      ctx.toast(`Cardio gespeichert (${finalKcal} kcal · Zone ${cardioObj.hrZone || '–'})!`, 'success');
       ctx.rerender();
     });
   }

@@ -1,7 +1,7 @@
 // Eagle Gym — Einstellungen (Profil & Ziel-Rechner, Firebase Google Cloud Sync, Gemini API-Key, Supplements & Backup)
 
 import { store } from '../store.js';
-import { calculateRecommendedTargets, computeWeightStats } from '../utils/calculations.js';
+import { calculateRecommendedTargets, computeWeightStats, formatDE } from '../utils/calculations.js';
 
 function parseFirebaseConfigSnippet(raw) {
   const txt = String(raw || '').trim();
@@ -116,7 +116,7 @@ export function renderSettingsView(container, ctx) {
         <div class="row-between" style="flex-wrap:wrap; gap:10px;">
           <h2 class="card-title"><i data-lucide="user"></i> Profil & Tagesziele</h2>
           <button class="btn btn-secondary btn-sm" id="btn-auto-calc">
-            <i data-lucide="calculator"></i> Ziele aus Profil berechnen (${currentWeight} kg)
+            <i data-lucide="calculator"></i> Ziele aus Profil berechnen (${formatDE(currentWeight, 1)} kg)
           </button>
         </div>
 
