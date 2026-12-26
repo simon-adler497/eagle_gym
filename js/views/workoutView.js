@@ -249,22 +249,22 @@ function renderActiveLiveWorkout(active, allWorkouts) {
             </div>
           </div>
         </div>
+      </div>
 
-        <!-- Rest Timer Bar -->
-        <div class="rest-timer-bar">
-          <div class="row" style="gap:10px;">
-            <i data-lucide="timer" style="width:18px;height:18px;color:var(--gold);"></i>
-            <span style="font-size:13.5px; font-weight:600;">Pausentimer:</span>
-            <span id="rest-timer-display" class="mono" style="font-size:18px; font-weight:800; color:var(--gold-bright);">
-              ${wkUi.restSecondsLeft > 0 ? `${Math.floor(wkUi.restSecondsLeft / 60)}:${String(wkUi.restSecondsLeft % 60).padStart(2, '0')}` : 'Bereit'}
-            </span>
-          </div>
-          <div class="row-wrap">
-            ${[60, 90, 120, 180].map((sec) => `
-              <button class="btn ${wkUi.restDefaultSec === sec ? 'btn-primary' : 'btn-secondary'} btn-xs mono" data-start-rest="${sec}">${sec}s</button>
-            `).join('')}
-            ${wkUi.restSecondsLeft > 0 ? `<button class="btn btn-ghost btn-xs" id="btn-stop-rest">Stopp</button>` : ''}
-          </div>
+      <!-- Sticky Rest Timer Bar (am Handy beim Scrollen immer oben griffbereit) -->
+      <div class="rest-timer-bar live-sticky-timer">
+        <div class="row" style="gap:10px;">
+          <i data-lucide="timer" style="width:18px;height:18px;color:var(--gold);"></i>
+          <span style="font-size:13.5px; font-weight:600;">Pause:</span>
+          <span id="rest-timer-display" class="mono" style="font-size:18px; font-weight:800; color:var(--gold-bright);">
+            ${wkUi.restSecondsLeft > 0 ? `${Math.floor(wkUi.restSecondsLeft / 60)}:${String(wkUi.restSecondsLeft % 60).padStart(2, '0')}` : 'Bereit'}
+          </span>
+        </div>
+        <div class="row-wrap">
+          ${[60, 90, 120, 180].map((sec) => `
+            <button class="btn ${wkUi.restDefaultSec === sec ? 'btn-primary' : 'btn-secondary'} btn-xs mono" data-start-rest="${sec}">${sec}s</button>
+          `).join('')}
+          ${wkUi.restSecondsLeft > 0 ? `<button class="btn btn-ghost btn-xs" id="btn-stop-rest">Stopp</button>` : ''}
         </div>
       </div>
 
@@ -303,6 +303,16 @@ function renderActiveLiveWorkout(active, allWorkouts) {
                 <button class="btn btn-ghost btn-xs" style="padding:4px;" data-live-del-set="${exIdx}:${sIdx}" title="Satz löschen">
                   <i data-lucide="x" style="width:14px;height:14px;"></i>
                 </button>
+              </div>
+              <div class="stepper-row">
+                <div class="stepper-group">
+                  <button type="button" class="stepper-btn" data-live-step="weightKg" data-delta="-2.5" data-ex="${exIdx}" data-set="${sIdx}">-2,5</button>
+                  <button type="button" class="stepper-btn" data-live-step="weightKg" data-delta="2.5" data-ex="${exIdx}" data-set="${sIdx}">+2,5</button>
+                </div>
+                <div class="stepper-group">
+                  <button type="button" class="stepper-btn" data-live-step="reps" data-delta="-1" data-ex="${exIdx}" data-set="${sIdx}">-1</button>
+                  <button type="button" class="stepper-btn" data-live-step="reps" data-delta="1" data-ex="${exIdx}" data-set="${sIdx}">+1</button>
+                </div>
               </div>
             `).join('')}
 
@@ -719,6 +729,19 @@ function bindWorkoutEvents(container, ctx, userWeight, autoCardioKcal) {
         const next = structuredClone(store.state.activeWorkout);
         const parsed = parseDecimalDE(e.target.value);
         next.exercises[exIdx].sets[sIdx][inp.dataset.liveSet] = isNaN(parsed) ? '' : parsed;
+        store.setActiveWorkout(next);
+      });
+    });
+
+    container.querySelectorAll('[data-live-step]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const exIdx = Number(btn.dataset.ex);
+        const sIdx = Number(btn.dataset.set);
+        const field = btn.dataset.liveStep;
+        const delta = Number(btn.dataset.delta);
+        const next = structuredClone(store.state.activeWorkout);
+        const cur = Number(next.exercises[exIdx].sets[sIdx][field]) || 0;
+        next.exercises[exIdx].sets[sIdx][field] = Math.max(0, Math.round((cur + delta) * 10) / 10);
         store.setActiveWorkout(next);
       });
     });

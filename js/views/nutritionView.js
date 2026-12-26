@@ -74,6 +74,10 @@ export function cleanupNutritionView() {
 }
 
 export function renderNutritionView(container, ctx) {
+  if (ctx.initialTab) {
+    uiState.tab = ctx.initialTab;
+    ctx.initialTab = null;
+  }
   const { state } = store;
   const dateStr = state.selectedDate || getTodayStr();
   const profile = state.profile;
@@ -299,9 +303,15 @@ export function renderNutritionView(container, ctx) {
           </div>
 
           <div class="row-wrap" style="margin-bottom:12px;">
-            <div class="field" style="width:130px;">
+            <div class="field" style="width:140px;">
               <label for="selected-grams">Menge (Gramm)</label>
               <input type="number" id="selected-grams" class="input mono" min="1" max="5000" step="1" value="${uiState.grams}" />
+              <div class="grams-stepper-row">
+                <button type="button" class="stepper-btn" data-step-grams="-50">-50</button>
+                <button type="button" class="stepper-btn" data-step-grams="-10">-10</button>
+                <button type="button" class="stepper-btn" data-step-grams="10">+10</button>
+                <button type="button" class="stepper-btn" data-step-grams="50">+50</button>
+              </div>
             </div>
             <div class="field" style="flex:1; min-width:200px;">
               <label>Schnelle Portionen</label>
@@ -682,6 +692,12 @@ function bindNutritionEvents(container, ctx, dateStr, filteredLocal) {
   container.querySelectorAll('[data-set-grams]').forEach((b) => {
     b.addEventListener('click', () => {
       uiState.grams = Number(b.dataset.setGrams);
+      ctx.rerender();
+    });
+  });
+  container.querySelectorAll('[data-step-grams]').forEach((b) => {
+    b.addEventListener('click', () => {
+      uiState.grams = Math.max(1, (Number(uiState.grams) || 0) + Number(b.dataset.stepGrams));
       ctx.rerender();
     });
   });

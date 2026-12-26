@@ -79,7 +79,7 @@ export function renderHomeView(container, ctx) {
 
       <button class="hero-action-card tone-emerald" id="qa-nutrition">
         <div class="row-between">
-          <div class="hero-icon-box"><i data-lucide="scan-barcode"></i></div>
+          <div class="hero-icon-box"><i data-lucide="utensils"></i></div>
           <span class="badge badge-emerald mono">${Math.round(totals.calories)} kcal</span>
         </div>
         <div>
@@ -87,6 +87,18 @@ export function renderHomeView(container, ctx) {
           <div class="hero-action-desc">Strichcode scannen, Gramm/Portionen wählen oder per Freitext & Foto von der KI schätzen lassen.</div>
         </div>
         <div class="hero-action-cta">Mahlzeit eintragen <i data-lucide="arrow-right" style="width:15px;height:15px"></i></div>
+      </button>
+
+      <!-- Mobile-Only 1-Tap Barcode Schnellzugriff (ergänzt das 2x2 Handy-Grid) -->
+      <button class="hero-action-card tone-emerald mobile-only" id="qa-barcode-quick">
+        <div class="row-between">
+          <div class="hero-icon-box"><i data-lucide="scan-barcode"></i></div>
+          <span class="badge badge-emerald">1-Tap</span>
+        </div>
+        <div>
+          <div class="hero-action-title">Barcode scannen</div>
+        </div>
+        <div class="hero-action-cta">Kamera öffnen <i data-lucide="arrow-right" style="width:15px;height:15px"></i></div>
       </button>
 
       <button class="hero-action-card tone-cyan" id="qa-health">
@@ -257,6 +269,7 @@ export function renderHomeView(container, ctx) {
   container.querySelector('#qa-workout')?.addEventListener('click', () => ctx.navigate('workout'));
   container.querySelector('#home-start-wk')?.addEventListener('click', () => ctx.navigate('workout'));
   container.querySelector('#qa-nutrition')?.addEventListener('click', () => ctx.navigate('nutrition'));
+  container.querySelector('#qa-barcode-quick')?.addEventListener('click', () => ctx.navigate('nutrition', { initialTab: 'barcode' }));
   container.querySelector('#qa-health')?.addEventListener('click', () => ctx.navigate('health'));
 
   container.querySelector('#home-water-250')?.addEventListener('click', () => {
